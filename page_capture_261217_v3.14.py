@@ -1,6 +1,6 @@
-# page_capture_261124_v3.13.py
+# page_capture_261217_v3.14.py
+# 2026-12-17  Jonghyun Park w/ Claude  — v3.14 [빈 페이지 판정 오탐 수정] 본문 전체를 <nav class="cms-main"> 으로 감싼 페이지가 메뉴로 빠져 empty_page 로 찍히던 문제 수정 (EMPTY_PAGE_EXCLUDE_SELECTORS)
 # 2026-11-24  Jonghyun Park w/ Claude  — v3.13 [저장 판정] 직전 날짜와 같은 캡처 건너뛰기(DEDUP_*, 기본 OFF): MHTML 의 추적 속성·링크·이미지 주소가 직전 저장분과 같으면 저장하지 않고 result=same 으로 기록(기준 A/B/C/D 선택). 지난 시즌 페이지 판정(LAST_YEAR_*, 기본 OFF): 같은 URL 에 지난 시즌 내용이 남아 있으면 저장하지 않고 result=last_year, 이번 시즌 내용으로 바뀌면 자동 저장. 빈 페이지 판정(EMPTY_PAGE_*, 기본 ON): HTTP 200 인데 본문이 비어 있으면 저장은 하고 result=empty_page
-# 2026-11-12  Jonghyun Park w/ Claude  — v3.12 [이어하기] 같은 날 다시 실행하면 _result_latest.csv 에서 판정이 끝난 (URL, 기기)(RESUME_DONE_RESULTS)는 Chrome 없이 건너뛰고 이전 판정을 결과·리포트에 그대로 유지 (RESUME_FROM_RESULT_CSV). redirected·error_page 는 저장 파일이 없어 SKIP_IF_EXISTS 로 안 걸려, 재시작하면 PC 를 처음부터 다시 판정하느라 MO 가 한참 밀리던 문제
 # (이전 버전 이력은 git history / GitHub Releases 참조 — 헤더에는 최근 2개 항목만 남긴다)
 #
 # ── 캡처한 URL 확인법 (저장된 .mhtml) ──────────────────────────────
@@ -287,7 +287,8 @@ EMPTY_PAGE_MIN_MEDIA = 1         # 본문 이미지·영상 수가 이 값 미�
 EMPTY_PAGE_MEDIA_MIN_PX = 100    # 가로·세로 둘 다 이 크기(px) 이상인 img/video/picture/canvas/iframe 만 센다
 # 본문에서 빼는 영역(GNB·푸터·쿠키 배너 등) - CSS 선택자
 EMPTY_PAGE_EXCLUDE_SELECTORS = [
-    "header", "footer", "nav", "#gnb", "[class*='gnb']", "[id*='gnb']",
+    # 본문 전체를 <nav class="cms-main"> 으로 감싼 사이트가 있어 그 nav 는 빼지 않는다 (2026-12-17 정상 페이지가 empty_page 로 찍힘)
+    "header", "footer", "nav:not([class*='cms-main'])", "#gnb", "[class*='gnb']", "[id*='gnb']",
     "[class*='footer']", "[id*='footer']", "[class*='cookie']", "[id*='cookie']",
     "[class*='breadcrumb']",
 ]

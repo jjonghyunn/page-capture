@@ -9,7 +9,7 @@ URL이 많을 때는 `MAX_WORKERS` 개의 헤드리스 Chrome을 동시에 띄�
 
 | 파일 | 설명 |
 |---|---|
-| `page_capture_261124_v3.13.py` | 메인 캡처 스크립트 (단일 파일로 관리, 날짜는 최신 변경 시점) |
+| `page_capture_261217_v3.14.py` | 메인 캡처 스크립트 (단일 파일로 관리, 날짜는 최신 변경 시점) |
 | `foldering_move_png.py` | 캡처된 이미지(JPG·PNG)·MHTML을 파일명의 첫 `_PC`/`_MO` 토큰 **앞부분** 기준으로 하위 폴더 정리 (위 캡처 파일명 규칙에선 사이트코드가 됨). `PC`/`MO` 토큰이 없는 파일은 건너뜀 |
 
 > 파일명은 `page_capture_YYMMDD_v메이저.마이너.py` 형식 — `YYMMDD`는 최신 변경 시점, `v메이저.마이너`는 변경 단위. 캠페인별 날짜는 파일명에 포함하지 않음 (의미 없는 suffix가 됨).
@@ -36,7 +36,7 @@ HQ_SITE_CODE = "hq"                                  # 본사(HQ) path 세그먼
 ### 3. 직접 실행
 
 ```bash
-python page_capture_261124_v3.13.py
+python page_capture_261217_v3.14.py
 ```
 
 ### 4. 작업 스케줄러 등록 (창 없이 백그라운드 실행)
@@ -49,7 +49,7 @@ python page_capture_261124_v3.13.py
 
 ```bat
 schtasks /create /tn page_capture ^
-  /tr "\"C:\Python3xx\pythonw.exe\" \"C:\Users\user_name\...\page_capture_261124_v3.13.py\"" ^
+  /tr "\"C:\Python3xx\pythonw.exe\" \"C:\Users\user_name\...\page_capture_261217_v3.14.py\"" ^
   /sc daily /st 09:00 /it /f
 ```
 
@@ -60,7 +60,7 @@ schtasks /create /tn page_capture ^
 3. **트리거** 탭 → 새로 만들기 → 반복 주기 설정
 4. **동작** 탭 → 새로 만들기:
    - 프로그램/스크립트: `C:\Python3xx\pythonw.exe` (창 없이 실행; 일반 python.exe 쓰면 cmd 창 팝업됨)
-   - 인수 추가: `"C:\Users\user_name\OneDrive - company_name\...\page_capture_261124_v3.13.py"`
+   - 인수 추가: `"C:\Users\user_name\OneDrive - company_name\...\page_capture_261217_v3.14.py"`
 5. **조건** 탭 → 전원 섹션 → **"AC 전원이 연결된 경우에만 작업 시작" 체크 해제**
 
 ### 5. 캡처물 정리
@@ -187,6 +187,7 @@ Selenium 4.6+ 의 **Selenium Manager**가 설치된 Chrome 버전에 맞는 Chro
 | v3.11 | 2026-11-12 | **근무시간 경량 모드**: 캡처가 오후까지 이어지면 headless Chrome 여러 개가 CPU·메모리를 잡아 같은 PC 의 다른 작업이 버벅였다. 평일 `LIGHT_FROM_HOUR` ~ `LIGHT_UNTIL_HOUR` 엔 동시 캡처를 `LIGHT_MAX_WORKERS`(기본 2)로 줄이고(대기 워커는 Chrome 을 닫아 메모리 반납), 프로세스 우선순위를 `PROCESS_PRIORITY`(기본 `below_normal`)로 낮춰 Chrome 까지 상속시킨다 |
 | v3.12 | 2026-11-12 | **이어하기**: 같은 날 재실행 시 `_result_latest.csv` 에서 판정이 끝난 (URL, 기기)는 브라우저 없이 건너뛰고 이전 판정을 결과·리포트에 유지(`RESUME_FROM_RESULT_CSV`, `RESUME_DONE_RESULTS`). redirected·error_page 는 저장 파일이 없어 `SKIP_IF_EXISTS` 에 안 걸려, 재시작하면 PC 를 처음부터 다시 판정하느라 MO 가 한참 밀렸다 |
 | v3.13 | 2026-11-24 | **저장 판정 3종**: ① 직전 날짜와 같은 캡처 건너뛰기(`DEDUP_*`, 기본 OFF) - 추적 속성·링크·이미지 주소가 직전 저장분과 같으면 `same`. 이미지는 임시 폴더에 먼저 만들고 저장하기로 정해진 뒤에만 옮긴다 ② 지난 시즌 페이지 판정(`LAST_YEAR_*`, 기본 OFF) - 지난 시즌 내용이면 `last_year` ③ 빈 페이지 판정(`EMPTY_PAGE_*`, 기본 ON) - HTTP 200 인데 본문이 비면 저장은 하고 `empty_page`. 일일 리포트는 `same`·`last_year` 를 파랑으로 표시 |
+| v3.14 | 2026-12-17 | **빈 페이지 판정 오탐 수정**: 본문 전체를 `<nav class="cms-main">` 으로 감싼 페이지가 메뉴로 빠져 `empty_page` 로 찍히던 문제 수정 (`EMPTY_PAGE_EXCLUDE_SELECTORS`) |
 
 > 상세 이력은 메인 스크립트 헤더 주석 참고. 파일은 단일 파일로 관리되며 버전업 시 rename + 헤더 갱신.
 
