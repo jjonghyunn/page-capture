@@ -88,9 +88,6 @@ https://www.example.com/vn/offer/campaign-name
 
 이미지 파일명이 120자를 넘으면 경로·쿼리 부분을 줄이고 기기와 원본 URL에서 계산한 16자리 해시를 날짜 앞에 붙입니다. JPG와 MHTML은 같은 이름에 확장자만 다릅니다. 이전 버전에서 날짜나 확장자가 잘린 파일은 새 이름과 달라 한 번 더 캡처될 수 있습니다.
 
-파일명과 이어하기 동작은 의존성을 설치한 뒤 `python -m unittest discover -s tests`로 확인할 수 있습니다. Chrome은 실행하지 않습니다.
-
-
 ```
 NZ_PC_offer_campaign-name-gift-ideas_page_0706.jpg
 NZ_MO_offer_campaign-name-gift-ideas_page_0706.jpg

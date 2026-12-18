@@ -13,6 +13,3 @@ skipped_error_page_*.txt
 *test*
 *backup*
 *(편집)*
-
-!tests/
-!tests/test_output_paths.py
