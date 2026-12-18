@@ -1,6 +1,6 @@
-# page_capture_261217_v3.14.py
+# page_capture_261218_v3.15.py
+# 2026-12-18  Jonghyun Park w/ Codex  — v3.15 [긴 파일명 충돌 수정] 긴 경로·쿼리는 URL 해시로 구분하고 날짜와 확장자를 보존한다.
 # 2026-12-17  Jonghyun Park w/ Claude  — v3.14 [빈 페이지 판정 오탐 수정] 본문 전체를 <nav class="cms-main"> 으로 감싼 페이지가 메뉴로 빠져 empty_page 로 찍히던 문제 수정 (EMPTY_PAGE_EXCLUDE_SELECTORS)
-# 2026-11-24  Jonghyun Park w/ Claude  — v3.13 [저장 판정] 직전 날짜와 같은 캡처 건너뛰기(DEDUP_*, 기본 OFF): MHTML 의 추적 속성·링크·이미지 주소가 직전 저장분과 같으면 저장하지 않고 result=same 으로 기록(기준 A/B/C/D 선택). 지난 시즌 페이지 판정(LAST_YEAR_*, 기본 OFF): 같은 URL 에 지난 시즌 내용이 남아 있으면 저장하지 않고 result=last_year, 이번 시즌 내용으로 바뀌면 자동 저장. 빈 페이지 판정(EMPTY_PAGE_*, 기본 ON): HTTP 200 인데 본문이 비어 있으면 저장은 하고 result=empty_page
 # (이전 버전 이력은 git history / GitHub Releases 참조 — 헤더에는 최근 2개 항목만 남긴다)
 #
 # ── 캡처한 URL 확인법 (저장된 .mhtml) ──────────────────────────────
@@ -532,10 +532,10 @@ def kill_own_drivers():
 # =========================
 # 파일명 / 경로 관련 유틸
 # =========================
-def safe_filename(name: str) -> str:
+def safe_filename(name: str, limit=120) -> str:
     name = re.sub(r'[\\/*?:"<>|]+', '_', name)
     name = re.sub(r'\s+', ' ', name).strip()
-    return name[:120] if len(name) > 120 else name
+    return name[:limit]
 
 def extract_last_slug(parts):
     for seg in reversed(parts):
@@ -1297,12 +1297,19 @@ def build_output_paths(url, device_type, timestamp):
     # 쿼리 파라미터 있는 경우 파일명에 포함
     # (ex: ES_PC_offer_campaign-name_page_category-tv-audio_1112.jpg / 없으면 ES_PC_offer_campaign-name_page_1112.jpg)
     query_part = parsed.query.replace('=', '-').replace('&', '_') if parsed.query else ''
+    label = f'{sitecode}_{device_type}_{page_path}_page'
     if query_part:
-        base = safe_filename(f'{sitecode}_{device_type}_{page_path}_page_{query_part}_{timestamp}{IMAGE_EXT}')
-    else:
-        base = safe_filename(f'{sitecode}_{device_type}_{page_path}_page_{timestamp}{IMAGE_EXT}')
-    img_path = f"{OUTPUT_DIR}/{base}"
-    return img_path, os.path.splitext(img_path)[0] + ".mhtml"
+        label += f'_{query_part}'
+    suffix = f'_{timestamp}'
+    # 짧은 이름은 예전 그대로 둔다. 긴 이름은 날짜와 확장자 앞에 URL 해시를 남긴다.
+    budget = 120 - len(suffix) - len(IMAGE_EXT)
+    prefix = safe_filename(label + suffix, limit=None)
+    if len(prefix) + len(IMAGE_EXT) > 120:
+        digest = hashlib.sha256(f"{device_type}\0{url}".encode("utf-8")).hexdigest()[:16]
+        tail = f'_{digest}'
+        prefix = prefix[:budget - len(tail)] + tail + suffix
+    stem = f"{OUTPUT_DIR}/{prefix}"
+    return stem + IMAGE_EXT, stem + ".mhtml"
 
 
 def already_captured(png_path, mhtml_path):

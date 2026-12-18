@@ -9,7 +9,7 @@ URL이 많을 때는 `MAX_WORKERS` 개의 헤드리스 Chrome을 동시에 띄�
 
 | 파일 | 설명 |
 |---|---|
-| `page_capture_261217_v3.14.py` | 메인 캡처 스크립트 (단일 파일로 관리, 날짜는 최신 변경 시점) |
+| `page_capture_261218_v3.15.py` | 메인 캡처 스크립트 (단일 파일로 관리, 날짜는 최신 변경 시점) |
 | `foldering_move_png.py` | 캡처된 이미지(JPG·PNG)·MHTML을 파일명의 첫 `_PC`/`_MO` 토큰 **앞부분** 기준으로 하위 폴더 정리 (위 캡처 파일명 규칙에선 사이트코드가 됨). `PC`/`MO` 토큰이 없는 파일은 건너뜀 |
 
 > 파일명은 `page_capture_YYMMDD_v메이저.마이너.py` 형식 — `YYMMDD`는 최신 변경 시점, `v메이저.마이너`는 변경 단위. 캠페인별 날짜는 파일명에 포함하지 않음 (의미 없는 suffix가 됨).
@@ -36,7 +36,7 @@ HQ_SITE_CODE = "hq"                                  # 본사(HQ) path 세그먼
 ### 3. 직접 실행
 
 ```bash
-python page_capture_261217_v3.14.py
+python page_capture_261218_v3.15.py
 ```
 
 ### 4. 작업 스케줄러 등록 (창 없이 백그라운드 실행)
@@ -49,7 +49,7 @@ python page_capture_261217_v3.14.py
 
 ```bat
 schtasks /create /tn page_capture ^
-  /tr "\"C:\Python3xx\pythonw.exe\" \"C:\Users\user_name\...\page_capture_261217_v3.14.py\"" ^
+  /tr "\"C:\Python3xx\pythonw.exe\" \"C:\Users\user_name\...\page_capture_261218_v3.15.py\"" ^
   /sc daily /st 09:00 /it /f
 ```
 
@@ -60,7 +60,7 @@ schtasks /create /tn page_capture ^
 3. **트리거** 탭 → 새로 만들기 → 반복 주기 설정
 4. **동작** 탭 → 새로 만들기:
    - 프로그램/스크립트: `C:\Python3xx\pythonw.exe` (창 없이 실행; 일반 python.exe 쓰면 cmd 창 팝업됨)
-   - 인수 추가: `"C:\Users\user_name\OneDrive - company_name\...\page_capture_261217_v3.14.py"`
+   - 인수 추가: `"C:\Users\user_name\OneDrive - company_name\...\page_capture_261218_v3.15.py"`
 5. **조건** 탭 → 전원 섹션 → **"AC 전원이 연결된 경우에만 작업 시작" 체크 해제**
 
 ### 5. 캡처물 정리
@@ -85,6 +85,11 @@ https://www.example.com/vn/offer/campaign-name
 
 **출력** — URL 1개당 PC / MO 뷰 각각 JPG + MHTML 이 `OUTPUT_DIR` 에 저장됩니다.
 파일명 형식: `{사이트코드}_{PC|MO}_{경로}_page_{쿼리}_{날짜}.jpg` (쿼리 없으면 `_{쿼리}` 생략, `{날짜}`는 캡처일 `MMDD`)
+
+이미지 파일명이 120자를 넘으면 경로·쿼리 부분을 줄이고 기기와 원본 URL에서 계산한 16자리 해시를 날짜 앞에 붙입니다. JPG와 MHTML은 같은 이름에 확장자만 다릅니다. 이전 버전에서 날짜나 확장자가 잘린 파일은 새 이름과 달라 한 번 더 캡처될 수 있습니다.
+
+파일명과 이어하기 동작은 의존성을 설치한 뒤 `python -m unittest discover -s tests`로 확인할 수 있습니다. Chrome은 실행하지 않습니다.
+
 
 ```
 NZ_PC_offer_campaign-name-gift-ideas_page_0706.jpg
@@ -188,6 +193,7 @@ Selenium 4.6+ 의 **Selenium Manager**가 설치된 Chrome 버전에 맞는 Chro
 | v3.12 | 2026-11-12 | **이어하기**: 같은 날 재실행 시 `_result_latest.csv` 에서 판정이 끝난 (URL, 기기)는 브라우저 없이 건너뛰고 이전 판정을 결과·리포트에 유지(`RESUME_FROM_RESULT_CSV`, `RESUME_DONE_RESULTS`). redirected·error_page 는 저장 파일이 없어 `SKIP_IF_EXISTS` 에 안 걸려, 재시작하면 PC 를 처음부터 다시 판정하느라 MO 가 한참 밀렸다 |
 | v3.13 | 2026-11-24 | **저장 판정 3종**: ① 직전 날짜와 같은 캡처 건너뛰기(`DEDUP_*`, 기본 OFF) - 추적 속성·링크·이미지 주소가 직전 저장분과 같으면 `same`. 이미지는 임시 폴더에 먼저 만들고 저장하기로 정해진 뒤에만 옮긴다 ② 지난 시즌 페이지 판정(`LAST_YEAR_*`, 기본 OFF) - 지난 시즌 내용이면 `last_year` ③ 빈 페이지 판정(`EMPTY_PAGE_*`, 기본 ON) - HTTP 200 인데 본문이 비면 저장은 하고 `empty_page`. 일일 리포트는 `same`·`last_year` 를 파랑으로 표시 |
 | v3.14 | 2026-12-17 | **빈 페이지 판정 오탐 수정**: 본문 전체를 `<nav class="cms-main">` 으로 감싼 페이지가 메뉴로 빠져 `empty_page` 로 찍히던 문제 수정 (`EMPTY_PAGE_EXCLUDE_SELECTORS`) |
+| v3.15 | 2026-12-18 | 긴 파일명에 기기·URL 해시를 추가하고 날짜와 확장자를 보존해 덮어쓰기와 이어하기 누락 방지 |
 
 > 상세 이력은 메인 스크립트 헤더 주석 참고. 파일은 단일 파일로 관리되며 버전업 시 rename + 헤더 갱신.
 
