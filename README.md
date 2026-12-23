@@ -1,5 +1,5 @@
 # page_capture  
-<sub>2026-11-24  Jonghyun Park w/ Claude</sub>  
+<sub>2026-12-23  Jonghyun Park w/ Claude</sub>  
 
 Selenium 기반 웹 페이지 전체 캡처 자동화 도구입니다.  
 PC / MO(모바일) 뷰를 각각 캡처하여 지정 폴더에 JPG 및 MHTML로 저장합니다 (v3.9 부터 PNG → JPG, 파일당 1MB 이하).
@@ -11,6 +11,7 @@ URL이 많을 때는 `MAX_WORKERS` 개의 헤드리스 Chrome을 동시에 띄�
 |---|---|
 | `page_capture_261218_v3.15.py` | 메인 캡처 스크립트 (단일 파일로 관리, 날짜는 최신 변경 시점) |
 | `foldering_move_png.py` | 캡처된 이미지(JPG·PNG)·MHTML을 파일명의 첫 `_PC`/`_MO` 토큰 **앞부분** 기준으로 하위 폴더 정리 (위 캡처 파일명 규칙에선 사이트코드가 됨). `PC`/`MO` 토큰이 없는 파일은 건너뜀 |
+| `viewer/` | 캡처 이미지를 브라우저에서 날짜별, 폴더별로 비교해 보는 뷰어 (Python 만 필요). 사용법은 [`viewer/README.md`](viewer/README.md), 버전은 `viewer/vN.N` 태그로 따로 매김 |
 
 > 파일명은 `page_capture_YYMMDD_v메이저.마이너.py` 형식 — `YYMMDD`는 최신 변경 시점, `v메이저.마이너`는 변경 단위. 캠페인별 날짜는 파일명에 포함하지 않음 (의미 없는 suffix가 됨).
 
@@ -203,6 +204,7 @@ Selenium 4.6+ 의 **Selenium Manager**가 설치된 Chrome 버전에 맞는 Chro
 | 태그 형식 | `vN.N` (파일명 `_vN.N` 과 같은 숫자) |
 | 태그 지점 | 그 버전 파일을 **마지막으로 수정한 커밋** (다음 버전으로 rename 되기 직전) |
 | 노트 원천 | 메인 스크립트 **상단 헤더 changelog** |
+| 뷰어 (`viewer/`) | 태그 `viewer/vN.N`, 노트는 `viewer/README.md` 의 버전 이력으로 직접 발행 (워크플로 대상 아님) |
 
 ### 새 버전 릴리스하는 법
 

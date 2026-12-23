@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>페이지 캡처 뷰어</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='2' width='6' height='12' rx='1.5' fill='%234F46E5'/%3E%3Crect x='9' y='2' width='6' height='12' rx='1.5' fill='%23A5B4FC'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css">
+<style>
+/* 테마 색 */
+:root { --bg:#fff; --bg2:#F4F5F8; --side:#F8F9FB; --text:#111827; --line:#E5E7EB; --pri:#4F46E5; --pri-t:#fff; --stage:#E9EBF0;
+  --ok:#1d8a4e; --warn:#b06d00; --err:#c23030; --info:#2d62c4; color-scheme:light; }
+:root[data-theme="dark"] { --bg:#0E1117; --bg2:#1C212B; --side:#12161E; --text:#E5E7EB; --line:#2A2F3A; --pri:#818CF8; --pri-t:#0E1117; --stage:#070A0F;
+  --ok:#4cc38a; --warn:#e5a83b; --err:#f07878; --info:#7fa8f5; color-scheme:dark; }
+:root[data-theme="gray"] { --bg:#3A3D42; --bg2:#484C52; --side:#33363B; --text:#ECEDEF; --line:#565A61; --pri:#A5B4FC; --pri-t:#23252A; --stage:#26282C;
+  --ok:#6fd3a0; --warn:#f0bd5e; --err:#ff9a9a; --info:#a3c1fa; color-scheme:dark; }
+@media (prefers-color-scheme:dark) { :root[data-theme="system"] { --bg:#0E1117; --bg2:#1C212B; --side:#12161E; --text:#E5E7EB; --line:#2A2F3A; --pri:#818CF8; --pri-t:#0E1117; --stage:#070A0F;
+  --ok:#4cc38a; --warn:#e5a83b; --err:#f07878; --info:#7fa8f5; color-scheme:dark; } }
+* { box-sizing:border-box; }
+html,body { height:100%; margin:0; }
+body { font:13px/1.45 'Pretendard Variable',Pretendard,'Malgun Gothic','Apple SD Gothic Neo',sans-serif; background:var(--bg); color:var(--text);
+  display:grid; grid-template:auto 1fr auto / 246px minmax(0,1fr); grid-template-areas:"top top" "side stage" "side dates"; overflow:hidden; }
+button,select,input { font:inherit; color:inherit; }
+button { cursor:pointer; }
+:focus-visible { outline:2px solid var(--pri); outline-offset:1px; }
+[hidden] { display:none !important; }
+.muted { opacity:.62; }
+
+#top { grid-area:top; display:flex; flex-wrap:wrap; align-items:center; gap:8px 9px; padding:9px 12px; border-bottom:1px solid var(--line); }
+#top h1 { font-size:15px; font-weight:700; margin:0 4px 0 0; white-space:nowrap; }
+.grp { display:flex; align-items:center; gap:6px; }
+.btn, select, input[type=search] { background:var(--bg); border:1px solid var(--line); border-radius:1.2rem; padding:4px 12px; min-height:30px; }
+select { padding-right:6px; max-width:172px; }
+.btn:hover, select:hover { border-color:var(--pri); color:var(--pri); }
+select:hover { color:inherit; }
+.btn.on { background:color-mix(in srgb,var(--pri) 14%,transparent); border-color:var(--pri); color:var(--pri); font-weight:600; }
+.btn.ic { padding:4px 0; width:30px; }
+.seg { display:inline-flex; border:1px solid var(--line); border-radius:1.2rem; overflow:hidden; }
+.seg button { background:none; border:0; border-left:1px solid var(--line); padding:4px 9px; min-height:28px; white-space:nowrap; }
+.seg button:first-child { border-left:0; }
+.seg button:hover { color:var(--pri); }
+.seg button.on { background:color-mix(in srgb,var(--pri) 14%,transparent); color:var(--pri); font-weight:600; }
+#zoomv { min-width:44px; text-align:center; font-variant-numeric:tabular-nums; }
+.sp { flex:1; }
+
+#side { grid-area:side; background:var(--side); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+#side .head { padding:10px 10px 6px; display:grid; gap:6px; }
+#q { width:100%; }
+.chk { display:flex; gap:6px; align-items:center; cursor:pointer; }
+.chk input { accent-color:var(--pri); margin:0; }
+#sites { flex:1; overflow:auto; padding:2px 8px 10px; }
+#sites button { display:flex; align-items:center; gap:8px; width:100%; border:0; background:none; border-radius:10px; padding:4px 9px; text-align:left; }
+#sites button:hover { background:var(--bg2); }
+#sites button.on { background:color-mix(in srgb,var(--pri) 16%,transparent); color:var(--pri); font-weight:700; }
+#sites .c { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; opacity:.55; font-weight:400; font-size:12px; }
+#sites .n { margin-left:auto; flex:none; white-space:nowrap; opacity:.5; font-weight:400; font-size:11px; }
+.dot { width:9px; height:9px; border-radius:50%; flex:none; border:1.5px solid currentColor; }
+.d-ok { background:var(--ok); border-color:var(--ok); } .d-same { border-color:var(--ok); } .d-err { background:var(--err); border-color:var(--err); }
+.d-none { border-color:color-mix(in srgb,var(--text) 28%,transparent); }
+
+#main { grid-area:stage; min-width:0; min-height:0; display:flex; flex-direction:column; }
+#pages { display:flex; gap:6px; padding:8px 12px; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+#pages b { font-size:15px; }
+#difft { display:flex; gap:6px; align-items:center; margin-left:auto; }
+#panes { flex:1; min-height:0; display:flex; gap:1px; background:var(--line); overflow-x:auto; }
+.pane { flex:1 1 0; min-width:240px; display:flex; flex-direction:column; background:var(--stage); position:relative; }
+.cap { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; padding:6px 10px; background:var(--bg); border-bottom:1px solid var(--line); min-height:35px; }
+.cap b { font-variant-numeric:tabular-nums; }
+.cap a { color:var(--pri); margin-left:auto; text-decoration:none; white-space:nowrap; }
+.chip { display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; font-weight:600; border:1px solid; white-space:nowrap; }
+.c-ok { color:var(--ok); border-color:color-mix(in srgb,var(--ok) 30%,transparent); background:color-mix(in srgb,var(--ok) 12%,transparent); }
+.c-warn { color:var(--warn); border-color:color-mix(in srgb,var(--warn) 32%,transparent); background:color-mix(in srgb,var(--warn) 13%,transparent); }
+.c-err { color:var(--err); border-color:color-mix(in srgb,var(--err) 30%,transparent); background:color-mix(in srgb,var(--err) 12%,transparent); }
+.c-info { color:var(--info); border-color:color-mix(in srgb,var(--info) 28%,transparent); background:color-mix(in srgb,var(--info) 11%,transparent); }
+button.chip { cursor:pointer; }
+.view { flex:1; min-height:0; overflow:auto; cursor:grab; position:relative; }
+.view.drag { cursor:grabbing; user-select:none; }
+.wrap { position:relative; margin:0 auto; width:max-content; }
+.wrap img { display:block; max-width:none; }
+.old .wrap img { filter:grayscale(1); opacity:.5; }
+.mark { position:absolute; left:0; right:0; pointer-events:none; border-left:6px solid; border-right:6px solid; }
+.m-del { background:rgba(220,50,50,.20); border-color:rgb(220,50,50); } .m-add { background:rgba(30,165,90,.20); border-color:rgb(30,165,90); }
+.m-chg { background:rgba(235,155,20,.16); border-color:rgb(235,155,20); } .mark.cur { outline:3px solid var(--pri); outline-offset:-3px; }
+.msg { position:absolute; inset:35px 0 0; display:grid; place-content:center; text-align:center; padding:20px; gap:8px; pointer-events:none; }
+.msg .btn { pointer-events:auto; justify-self:center; }
+.msg span { background:var(--bg); border:1px solid var(--line); border-radius:16px; padding:10px 16px; }
+
+#dates { grid-area:dates; border-top:1px solid var(--line); padding:7px 12px 9px; display:grid; gap:6px; min-width:0; }
+.drow { display:flex; align-items:center; gap:8px; min-width:0; }
+.drow .lab { width:150px; flex:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ticks { display:flex; gap:2px; overflow-x:auto; flex:1; padding:2px; }
+.ticks button { flex:1 0 24px; max-width:46px; height:32px; border:1px solid var(--line); background:var(--bg); border-radius:7px; padding:0; font-size:10.5px; line-height:1.15; font-variant-numeric:tabular-nums; }
+.ticks i { display:block; width:7px; height:7px; border-radius:50%; margin:0 auto 1px; border:1.5px solid; }
+.ticks button:hover { border-color:var(--pri); }
+.ticks button.on { background:var(--pri); color:var(--pri-t); border-color:var(--pri); font-weight:700; }
+.ticks button.on i { outline:1.5px solid var(--pri-t); }
+
+dialog { border:1px solid var(--line); border-radius:22px; background:var(--bg); color:var(--text); width:min(820px,92vw); max-height:86vh; padding:0; }
+dialog::backdrop { background:rgba(0,0,0,.45); }
+#help .in { padding:20px 26px 24px; }
+#help h2 { margin:0 0 4px; font-size:19px; } #help h3 { margin:18px 0 6px; font-size:14px; }
+#help table { border-collapse:collapse; width:100%; } #help td { border-top:1px solid var(--line); padding:5px 8px 5px 0; vertical-align:top; } #help td:first-child { white-space:nowrap; width:190px; }
+#help ul { margin:0; padding-left:18px; } #help li { margin:3px 0; }
+kbd { font:600 12px Consolas,Menlo,monospace; border:1px solid var(--line); background:var(--bg2); border-radius:6px; padding:1px 6px; }
+#toast { position:fixed; left:50%; bottom:90px; transform:translateX(-50%); background:var(--text); color:var(--bg); padding:8px 16px; border-radius:999px; z-index:9; }
+</style>
+</head>
+<body>
+<header id="top">
+  <h1>페이지 캡처 뷰어</h1>
+  <div class="grp"><select id="fa" title="볼 캠페인 폴더" aria-label="볼 폴더"></select>
+    <span class="muted">비교</span><select id="fb" title="나란히 볼 두 번째 폴더. 안 고르면 한 폴더만 봅니다" aria-label="비교할 폴더"></select>
+    <select id="align" title="두 폴더의 날짜를 맞추는 방법" aria-label="날짜 맞춤" hidden>
+      <option value="same">같은 날짜로</option><option value="nth">시작 후 며칠째로</option><option value="free">날짜 따로</option></select></div>
+  <div class="seg" id="dev" title="M: PC, 모바일, 둘 다 바꾸기"><button data-v="pc">PC</button><button data-v="mo">모바일</button><button data-v="both">둘 다</button></div>
+  <div class="seg" id="cmp" title="C: 보기 바꾸기"><button data-v="one">한 장</button><button data-v="prev">이전 날</button><button data-v="multi" title="아래 날짜를 눌러 보고 싶은 날만 골라 나란히 봅니다">여러 날짜</button></div>
+  <button class="btn" id="diff" title="D: 두 화면에서 달라진 곳을 색으로 표시">달라진 곳</button>
+  <div class="grp"><button class="btn ic" id="zout" title="- : 축소" aria-label="축소">−</button><span id="zoomv"></span><button class="btn ic" id="zin" title="+ : 확대" aria-label="확대">+</button>
+    <div class="seg" id="zoom"><button data-v="fit" title="0">폭 맞춤</button><button data-v="natural" title="1">100%</button><button data-v="whole" title="F">전체</button></div></div>
+  <button class="btn" id="sync" title="S: 나란히 본 화면의 스크롤을 같이 움직임">같이 스크롤</button>
+  <span class="sp"></span>
+  <button class="btn" id="refresh" title="R: 새로 찍힌 캡처 불러오기">새로고침</button>
+  <select id="theme" title="테마" aria-label="테마"><option value="system">시스템</option><option value="light">라이트</option><option value="dark">다크</option><option value="gray">그레이</option></select>
+  <button class="btn" id="helpb" title="? : 사용법">사용법</button>
+</header>
+<nav id="side"><div class="head"><input type="search" id="q" placeholder="site, 나라 찾기 (예: nz, spain)" aria-label="site 찾기">
+  <label class="chk" id="bothl" hidden><input type="checkbox" id="both" checked>두 폴더에 다 있는 site만</label>
+  <label class="chk"><input type="checkbox" id="newonly">이 날짜에 새로 저장된 site만</label></div><div id="sites"></div></nav>
+<main id="main"><div id="pages"><div id="difft"></div></div><div id="panes"></div></main>
+<footer id="dates"></footer>
+<div id="toast" hidden role="status"></div>
+<dialog id="help"><div class="in">
+  <form method="dialog" style="float:right"><button class="btn">닫기</button></form>
+  <h2>사용법</h2><div class="muted">왼쪽에서 site를 고르고, 방향키로 날짜를 넘기며 봅니다. 캡처 파일은 읽기만 하고 지우거나 바꾸지 않습니다.</div>
+  <h3>단축키</h3>
+  <table>
+    <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>이전, 다음 site</td></tr>
+    <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>이전, 다음 날짜</td></tr>
+    <tr><td><kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd></td><td>이 페이지가 새로 저장된 날짜로만 건너뛰기</td></tr>
+    <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>같은 site의 다른 페이지</td></tr>
+    <tr><td><kbd>,</kbd> <kbd>.</kbd></td><td>비교 폴더의 날짜만 이동</td></tr>
+    <tr><td><kbd>M</kbd></td><td>PC, 모바일, 둘 다</td></tr>
+    <tr><td><kbd>C</kbd></td><td>한 장, 이전 날과 나란히, 여러 날짜</td></tr>
+    <tr><td><kbd>D</kbd> / <kbd>N</kbd> <kbd>P</kbd></td><td>달라진 곳 표시 / 다음, 이전 달라진 곳으로</td></tr>
+    <tr><td><kbd>+</kbd> <kbd>-</kbd> 또는 <kbd>Ctrl</kbd> + 휠</td><td>확대, 축소</td></tr>
+    <tr><td><kbd>0</kbd> / <kbd>1</kbd> / <kbd>F</kbd></td><td>폭 맞춤 / 원본 100% / 페이지 전체를 한 화면에</td></tr>
+    <tr><td>휠, <kbd>Space</kbd>, 마우스 끌기</td><td>화면 이동</td></tr>
+    <tr><td><kbd>S</kbd> / <kbd>R</kbd> / <kbd>?</kbd></td><td>같이 스크롤 켜고 끄기 / 새 캡처 불러오기 / 사용법</td></tr>
+  </table>
+  <h3>이렇게 써 보세요</h3>
+  <ul>
+    <li><b>직전과 무엇이 바뀌었는지:</b> <kbd>D</kbd> 를 누르면 이전 캡처와 나란히 놓고 달라진 곳을 칠합니다. <kbd>N</kbd> 으로 하나씩 넘어갑니다.</li>
+    <li><b>띄엄띄엄 떨어진 날짜 비교:</b> "여러 날짜"를 누르고 아래 날짜를 하나씩 누르면 고른 날만 나란히 뜹니다. 다시 누르면 빠지고, <kbd>←</kbd> <kbd>→</kbd> 는 고른 날짜를 한꺼번에 옮깁니다.</li>
+    <li><b>offer 페이지와 캠페인 페이지 비교:</b> 위쪽 "비교"에서 두 번째 폴더를 고릅니다.</li>
+    <li><b>기간이 다른 캠페인끼리:</b> 날짜 맞춤을 "시작 후 며칠째로"로 바꿉니다.</li>
+    <li><b>오늘 바뀐 나라만 훑기:</b> 왼쪽의 "이 날짜에 새로 저장된 site만"을 켭니다.</li>
+  </ul>
+  <h3>표시 뜻</h3>
+  <table>
+    <tr><td><span class="dot d-ok" style="display:inline-block"></span> 새로 저장됨</td><td>그날 캡처가 있음</td></tr>
+    <tr><td><span class="dot d-same" style="display:inline-block"></span> 직전과 같음</td><td>화면이 직전 저장분과 같아 파일을 만들지 않은 날. 직전 화면을 대신 보여줍니다</td></tr>
+    <tr><td><span class="dot d-err" style="display:inline-block"></span> 저장 못 함</td><td>페이지 없음, 다른 주소로 이동, 시간 초과 등. 직전 화면을 흐리게 보여줍니다</td></tr>
+    <tr><td><span class="dot d-none" style="display:inline-block"></span> 기록 없음</td><td>그날 이 페이지를 찍은 기록이 없음</td></tr>
+    <tr><td><span class="chip c-err">사라짐</span></td><td>이전 화면에만 있는 구간</td></tr>
+    <tr><td><span class="chip c-ok">새로 생김</span></td><td>나중 화면에만 있는 구간</td></tr>
+    <tr><td><span class="chip c-warn">바뀜</span></td><td>같은 자리인데 그림이나 글이 다른 구간</td></tr>
+  </table>
+  <h3>알아 둘 점</h3>
+  <ul>
+    <li>달라진 곳은 이미지를 비교한 것이라 자동으로 넘어가는 배너나 늦게 뜬 이미지도 바뀐 것으로 잡힐 수 있습니다.</li>
+    <li>지난 캡처는 대부분 온라인 전용이라 처음 열 때 몇 초 걸립니다. OneDrive에 로그인되어 있어야 합니다.</li>
+    <li>온라인 전용 파일은 자동으로 내려받아 보여주고, 실패하면 몇 번 더 시도합니다. 그래도 안 되면 OneDrive가 켜져 있는지 보고 "다시 받기"를 누르세요.</li>
+    <li>다 보면 검은 실행 창에서 <kbd>Ctrl</kbd> + <kbd>C</kbd> 를 누르거나 창을 닫습니다. 내려받은 파일은 다시 온라인 전용으로 돌립니다.</li>
+  </ul>
+</div></dialog>
+<script>
+"use strict";
+// ════ 바꿀 수 있는 값 ════
+const MULTI_N = 4;            // "여러 날짜" 를 처음 켰을 때 고르는 날짜 수 (폴더 2개면 2일)
+const MULTI_MAX = 12;         // 한 번에 고를 수 있는 날짜 수
+const IMG_RETRY = 2;          // 이미지를 못 받았을 때 자동으로 다시 시도하는 횟수
+const MOBILE_FIT_MAX = 480;   // 폭 맞춤일 때 모바일 화면 최대 폭(px)
+const ZOOM_STEP = 1.2, ZOOM_MIN = 0.1, ZOOM_MAX = 3;
+const DIFF_ROWS = 1200;       // 이미지 비교 세로 칸 수 (클수록 정밀, 느림)
+const DIFF_GAP = 0.055;       // 이보다 많이 다르면 다른 구간으로 봄 (0 ~ 1)
+const DIFF_LOCAL = 0.16;      // 맞춰진 줄에서 일부만 이만큼 다르면 "바뀜"
+
+// site 코드 옆에 흐리게 쓰는 나라 이름. AE_AR 처럼 언어가 붙은 코드는 앞부분(AE)으로 찾는다
+const COUNTRY = Object.fromEntries(("AE UAE|AFRICA Africa Pan|AL Albania|AR Argentina|AT Austria|AU Australia|AZ Azerbaijan|BA Bosnia|BD Bangladesh|BE Belgium|BG Bulgaria|BH Bahrain|BR Brazil|CA Canada|CH Switzerland|CL Chile|CN China|CO Colombia|CZ Czech|DE Germany|DK Denmark|EE Estonia|EG Egypt|ES Spain|FI Finland|FR France|GE Georgia|GR Greece|HK Hong Kong|HR Croatia|HU Hungary|ID Indonesia|IE Ireland|IL Israel|IN India|IQ Iraq|IQ_KU Kurdistan|IT Italy|JP Japan|KW Kuwait|KZ Kazakhstan|LATIN Panama|LB Lebanon|LEVANT Jordan|LT Lithuania|LV Latvia|MK Macedonia|MM Myanmar|MN Mongolia|MX Mexico|MY Malaysia|NL Netherlands|NO Norway|NZ New Zealand|N_AFRICA Morocco|OM Oman|PE Peru|PH Philippines|PK Pakistan|PL Poland|PS Palestine|PT Portugal|PY Paraguay|QA Qatar|RO Romania|RS Serbia|RU Russia|SA Saudi Arabia|SE Sweden|HQ Korea|SG Singapore|SI Slovenia|SK Slovakia|TH Thailand|TR Turkey|TW Taiwan|UA Ukraine|UK UK|US US|UY Uruguay|UZ Uzbekistan|VN Vietnam|ZA South Africa").split("|").map(x => [x.slice(0, x.indexOf(" ")), x.slice(x.indexOf(" ")+1)]));
+const country = s => COUNTRY[s] || COUNTRY[s.replace(/_[A-Z]+$/, "")] || "";
+
+const ST = {ok:"새로 저장됨",exists:"저장됨",same:"직전과 같음",redirected:"다른 주소로 이동",error_page:"페이지 없음",unknown_page:"페이지 없음",login_page:"로그인 화면",
+  empty_page:"빈 화면",last_year:"작년 페이지",timeout:"시간 초과",error:"캡처 오류",mhtml_failed:"캡처 오류",task_error:"캡처 오류",aborted:"중단됨","(미실행)":"실행 안 됨"};
+const $ = id => document.getElementById(id);
+const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+const S = {fa:"", fb:"", align:"same", dev:"pc", cmp:"one", diff:false, sync:true, zoom:"fit", mul:1, site:"", date:"", dateB:"", multi:[], multiB:[]};
+const IDX = {}, PICK = {};    // 폴더별 목록, 폴더+site 별로 고른 페이지
+let pos = {y:0, f:0, x:0, dev:"pc"}, panes = [], marks = [], markI = -1, seq = 0;
+
+// ─── 날짜 ───
+const D = s => new Date(+s.slice(0,4), +s.slice(4,6)-1, +s.slice(6));
+const fmt = s => s ? `${+s.slice(4,6)}/${+s.slice(6)}` : "";
+const full = s => s ? `${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6)} (${"일월화수목금토"[D(s).getDay()]})` : "";
+const addDays = (s, n) => { const d = D(s); d.setDate(d.getDate()+n); return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}`; };
+const dayDiff = (a, b) => Math.round((D(a)-D(b))/864e5);
+
+// ─── 목록 ───
+async function load(folder, refresh) {
+  if (!folder || (IDX[folder] && !refresh)) return;
+  const r = await fetch(`/api/index?folder=${encodeURIComponent(folder)}${refresh?"&refresh=1":""}`);
+  const d = await r.json(); if (!r.ok) throw new Error(d.error);
+  d.by = {}; for (const p of d.pages) (d.by[p.site] ||= []).push(p);
+  IDX[folder] = d;
+}
+const pagesOf = (f, site) => IDX[f]?.by[site] || [];
+function pageOf(f, site) {
+  const L = pagesOf(f, site), k = PICK[f+"|"+site];
+  let p = L.find(p => p.page === k);
+  if (!p && f === S.fb && f !== S.fa) { const a = pageOf(S.fa, site); p = a && L.find(p => p.page === a.page); }
+  return p || L[0];
+}
+function siteList() {
+  const a = Object.keys(IDX[S.fa]?.by || {}), b = S.fb ? Object.keys(IDX[S.fb]?.by || {}) : null;
+  let L = b ? ($("both").checked ? a.filter(s => b.includes(s)) : [...new Set([...a, ...b])]) : a;
+  const q = $("q").value.trim().toUpperCase(); if (q) L = L.filter(s => s.includes(q) || country(s).toUpperCase().includes(q));
+  if ($("newonly").checked) L = L.filter(s => stateOf(pageOf(S.fa, s), mainDev(), S.date) === "ok");
+  return L.sort();
+}
+const mainDev = () => S.dev === "mo" ? "mo" : "pc";
+const statusOf = (p, dev, d) => p?.st[d]?.[dev === "pc" ? 0 : 1] || "";
+function stateOf(p, dev, d) {
+  if (!p) return "none"; if (p[dev][d]) return "ok";
+  const s = statusOf(p, dev, d); return s === "same" ? "same" : s && s !== "ok" && s !== "exists" ? "err" : "none";
+}
+// 그 날짜에 보여줄 캡처: 있으면 그날 것, 없으면 가장 가까운 이전 것
+function resolve(p, dev, d) {
+  const s = stateOf(p, dev, d), days = p ? Object.keys(p[dev]).sort() : [];
+  const at = days.filter(x => x <= d).pop();
+  return {state:s, at, file: at && p[dev][at], days};
+}
+const dateB = () => {
+  const b = IDX[S.fb]?.dates || []; if (!b.length) return "";
+  if (S.align === "free") return S.dateB || b[b.length-1];
+  if (S.align === "nth") return addDays(b[0], dayDiff(S.date, IDX[S.fa].dates[0]));
+  return S.date;
+};
+
+const nth = d => addDays(IDX[S.fb].dates[0], dayDiff(d, IDX[S.fa].dates[0]));
+const daysA = () => S.cmp === "multi" ? S.multi : [S.date];
+const daysB = () => S.cmp !== "multi" ? [dateB()] : S.align === "free" ? S.multiB : S.align === "nth" ? S.multi.map(nth) : S.multi;
+// 고른 날짜가 이 폴더에 없으면 지금 날짜에서 가까운 저장일로 다시 고른다
+function fixMulti() {
+  if (S.cmp !== "multi") return; const all = IDX[S.fa].dates;
+  S.multi = S.multi.filter(d => all.includes(d)).sort();
+  if (!S.multi.includes(S.date)) {
+    const saved = resolve(pageOf(S.fa, S.site), mainDev(), S.date).days.filter(d => d < S.date), n = S.fb ? 2 : MULTI_N;
+    S.multi = [...saved.slice(1-n), S.date];
+  }
+  S.date = S.multi[S.multi.length-1];
+  if (S.fb && S.align === "free") { S.multiB = S.multiB.filter(d => IDX[S.fb].dates.includes(d)).sort(); if (!S.multiB.length) S.multiB = [S.dateB]; S.dateB = S.multiB[S.multiB.length-1]; }
+}
+function toggleDay(L, d) {
+  if (!L.includes(d)) { if (L.length >= MULTI_MAX) { toast(`한 번에 ${MULTI_MAX}일까지 고를 수 있습니다`); return L; } return [...L, d].sort(); }
+  if (L.length === 1) { toast("날짜를 하나는 남겨야 합니다"); return L; }
+  return L.filter(x => x !== d);
+}
+// 고른 날짜 묶음을 통째로 옮긴다
+function shiftDays(all, L, k) { const n = L.map(d => all.indexOf(d) + k); if (n.some(i => i < 0 || i >= all.length)) { toast(k > 0 ? "마지막 날짜입니다" : "첫 날짜입니다"); return L; } return n.map(i => all[i]); }
+
+// ─── 그리기 ───
+function plan() {
+  const out = [], devs = S.dev === "both" ? ["pc","mo"] : [S.dev], two = !!S.fb;
+  for (const dev of devs) for (const f of two ? [S.fa, S.fb] : [S.fa]) {
+    const p = pageOf(f, S.site), L = f === S.fb && two ? daysB() : daysA(), base = {f, p, dev};
+    if (S.cmp === "prev") { const r = resolve(p, dev, L[0]), x = r.at && r.days[r.days.indexOf(r.at)-1]; if (x) out.push({...base, d:x, r:{state:"ok", at:x, file:p[dev][x], days:r.days}}); }
+    L.forEach((d, i) => out.push({...base, d, r:resolve(p, dev, d), main:i === L.length-1}));
+  }
+  return out;
+}
+function draw() {
+  seq++; marks = []; markI = -1; $("difft").replaceChildren();
+  const P = plan(), box = $("panes");
+  while (box.children.length > P.length) box.lastChild.remove();
+  while (box.children.length < P.length) box.append(makePane());
+  panes = P.map((x, i) => Object.assign(x, box.children[i]._el, {off:0}));
+  for (const x of panes) fill(x);
+  if (S.diff) runDiff(seq);
+  preload();
+}
+function makePane() {
+  const pane = el("section","pane"), cap = el("div","cap"), view = el("div","view"), wrap = el("div","wrap"), img = el("img"), msg = el("div","msg"), t = el("span"), again = el("button","btn","다시 받기");
+  img.alt = ""; img.draggable = false; view.tabIndex = -1; again.hidden = true; again.onclick = () => { img._n = 0; again.hidden = true; const x = panes.find(p => p.img === img); if (x) { say(x, "온라인에서 내려받는 중…"); img.src = img._u + "&r=" + Date.now(); } };
+  msg.append(t, again); msg.hidden = true; wrap.append(img); view.append(wrap); pane.append(cap, view, msg);
+  pane._el = {pane, cap, view, wrap, img, msg, t, again};
+  view.addEventListener("scroll", () => onScroll(view)); drag(view);
+  img.addEventListener("load", () => { const x = panes.find(p => p.img === img); if (x) { x.msg.hidden = true; img.style.visibility = ""; size(x); place(x); zoomLabel(); } });
+  img.addEventListener("error", () => { const x = panes.find(p => p.img === img); if (!x || !img._u) return; const u = img._u;
+    if (img._n++ < IMG_RETRY) { say(x, `온라인에서 다시 받는 중… (${img._n}/${IMG_RETRY})`); setTimeout(() => { if (img._u === u) img.src = u + "&r=" + Date.now(); }, 1500); return; }
+    say(x, "내려받지 못했습니다. OneDrive 로그인과 인터넷 연결을 확인한 뒤 다시 받기를 누르세요."); x.again.hidden = false; });
+  return pane;
+}
+const say = (x, t) => { x.t.textContent = t; x.msg.hidden = false; x.again.hidden = true; };
+const urlOf = f => "/img/" + f[0].split("/").map(encodeURIComponent).join("/") + "?v=" + f[2];
+function fill(x) {
+  const {r, p, d, cap, img, pane, wrap} = x, dates = IDX[x.f]?.dates || [];
+  wrap.querySelectorAll(".mark").forEach(m => m.remove()); cap.replaceChildren();
+  if (S.fb) cap.append(el("span","muted",x.f));
+  cap.append(el("b","",full(r.at && r.state !== "none" && r.state !== "err" ? (r.state === "same" ? d : r.at) : d)), el("span","muted",x.dev === "pc" ? "PC" : "모바일"));
+  const st = statusOf(p, x.dev, d), out = dates.length && (d < dates[0] || d > dates[dates.length-1]);
+  if (r.state === "same") cap.append(el("span","chip c-info", r.at ? `${fmt(r.at)}과 같음` : "직전과 같음"));
+  else if (r.state === "err") cap.append(el("span","chip c-err", ST[st] || st));
+  else if (r.state === "none") cap.append(el("span","chip c-warn", out ? "이 폴더 기간 밖" : "기록 없음"));
+  else if (st === "empty_page") cap.append(el("span","chip c-warn", ST[st]));
+  const show = r.file && !out;
+  if (show && (r.state === "err" || r.state === "none")) cap.append(el("span","muted",`${fmt(r.at)} 화면`));
+  pane.classList.toggle("old", !!show && (r.state === "err" || r.state === "none"));
+  if (p?.url) { const a = el("a","","실제 페이지 ↗"); a.href = p.url; a.target = "_blank"; a.rel = "noreferrer"; a.title = p.url; cap.append(a); }
+  if (!show) {
+    img._u = ""; img.removeAttribute("src"); img.style.visibility = "hidden";
+    say(x, !p ? "이 폴더에는 이 site가 없습니다." : out ? `이 폴더의 기간은 ${fmt(dates[0])} ~ ${fmt(dates[dates.length-1])} 입니다. 날짜 맞춤을 바꿔 보세요.`
+      : r.days.length ? `이 날짜 이전 캡처가 없습니다. 첫 캡처는 ${fmt(r.days[0])} 입니다.` : `${x.dev === "pc" ? "PC" : "모바일"} 캡처가 없습니다.`);
+    return;
+  }
+  const u = urlOf(r.file);
+  if (img._u !== u) { img._u = u; img._n = 0; img.style.visibility = "hidden"; say(x, r.file[1] ? "온라인에서 내려받는 중…" : "여는 중…"); img.src = u; }
+  else if (img.complete && img.naturalWidth) { x.msg.hidden = true; img.style.visibility = ""; size(x); place(x); }
+}
+function preload() {
+  const p = pageOf(S.fa, S.site), dev = mainDev(), L = siteList(), next = L[L.indexOf(S.site)+1], fs = [];
+  if (p) { const k = Object.keys(p[dev]).sort(), i = k.indexOf(resolve(p, dev, S.date).at); fs.push(p[dev][k[i-1]], p[dev][k[i+1]]); }
+  if (next) fs.push(resolve(pageOf(S.fa, next), dev, S.date).file);
+  clearTimeout(preload.t); preload.t = setTimeout(() => { preload.keep = fs.filter(Boolean).map(f => { const i = new Image(); i.src = urlOf(f); return i; }); }, 500);
+}
+
+// ─── 확대, 스크롤 ───
+function baseW(x) {
+  const w = x.view.clientWidth, h = x.view.clientHeight, i = x.img;
+  if (S.zoom === "natural") return i.naturalWidth;
+  if (S.zoom === "whole") return Math.min(w, i.naturalWidth * h / i.naturalHeight);
+  return x.dev === "mo" ? Math.min(w, MOBILE_FIT_MAX) : w;
+}
+function size(x) { if (x.img.naturalWidth) { x.w = Math.max(40, baseW(x) * S.mul); x.img.style.width = x.w + "px"; } }
+function place(x) {
+  if (!x.w) return; const v = x.view, max = v.scrollHeight - v.clientHeight;
+  const y = Math.min(max, Math.max(0, x.dev === pos.dev ? (pos.y + x.off) * x.w : pos.f * max));
+  x.view._set = Math.round(y); v.scrollTop = y; v.scrollLeft = pos.x * (v.scrollWidth - v.clientWidth);
+}
+function onScroll(v) {
+  const x = panes.find(p => p.view === v); if (!x || !x.w || x.img.style.visibility === "hidden") return;
+  if (v._set != null && Math.abs(v.scrollTop - v._set) < 2 && !v._drag) { v._set = null; return; }
+  v._set = null; if (!S.sync && panes.length > 1) return;
+  const max = v.scrollHeight - v.clientHeight, mx = v.scrollWidth - v.clientWidth;
+  pos = {y: v.scrollTop / x.w - x.off, f: max ? v.scrollTop / max : 0, x: mx ? v.scrollLeft / mx : 0, dev: x.dev};
+  for (const o of panes) if (o !== x) place(o);
+}
+function setZoom(kind, mul) {
+  const c = panes.map(x => x.w ? (x.view.scrollTop + x.view.clientHeight/2) / x.w : 0);
+  S.zoom = kind; S.mul = mul;
+  panes.forEach((x, i) => { if (!x.img.naturalWidth) return; size(x); const y = Math.max(0, c[i]*x.w - x.view.clientHeight/2); x.view._set = Math.round(y); x.view.scrollTop = y; });
+  const m = panes.find(x => x.w); if (m) { const max = m.view.scrollHeight - m.view.clientHeight; pos = {...pos, y: m.view.scrollTop/m.w - m.off, f: max ? m.view.scrollTop/max : 0, dev: m.dev}; }
+  zoomLabel(); ui(); save();
+}
+const zoomNow = () => { const x = panes.find(x => x.main && x.w && x.img.naturalWidth) || panes[0]; return x?.w && x.img.naturalWidth ? x.w / x.img.naturalWidth : 1; };
+const zoomLabel = () => { $("zoomv").textContent = Math.round(zoomNow()*100) + "%"; };
+function zoomBy(k) { const z = zoomNow(), t = Math.min(ZOOM_MAX, Math.max(Math.min(z, ZOOM_MIN), z*k)); if (Math.abs(t/z-1) > .005) setZoom(S.zoom, S.mul*t/z); }
+function drag(v) {
+  v.addEventListener("pointerdown", e => {
+    if (e.button || e.offsetX > v.clientWidth + v.scrollLeft) return;
+    const r = v.getBoundingClientRect(); if (e.clientX > r.left + v.clientWidth || e.clientY > r.top + v.clientHeight) return;
+    const s = {x:e.clientX, y:e.clientY, l:v.scrollLeft, t:v.scrollTop}; v.setPointerCapture(e.pointerId); v.classList.add("drag"); v._drag = true;
+    const mv = e => { v.scrollLeft = s.l - (e.clientX - s.x); v.scrollTop = s.t - (e.clientY - s.y); };
+    const up = () => { v.classList.remove("drag"); v._drag = false; v.removeEventListener("pointermove", mv); };
+    v.addEventListener("pointermove", mv); v.addEventListener("pointerup", up, {once:true}); v.addEventListener("pointercancel", up, {once:true});
+  });
+  v.addEventListener("wheel", e => { if (e.ctrlKey) { e.preventDefault(); zoomBy(e.deltaY < 0 ? ZOOM_STEP : 1/ZOOM_STEP); } }, {passive:false});
+}
+
+// ─── 달라진 곳: 두 이미지를 가로줄로 나눠 순서대로 맞춘다. 중간에 배너가 끼어도 아래쪽은 다시 맞춰진다 ───
+const DC = {};
+const loadImg = u => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+function rowsOf(img, rh, cols) {
+  const n = Math.max(1, Math.round(img.naturalHeight / img.naturalWidth / rh)), c = document.createElement("canvas"); c.width = cols; c.height = n;
+  const g = c.getContext("2d", {willReadFrequently:true}); g.imageSmoothingQuality = "high"; g.fillStyle = "#fff"; g.fillRect(0,0,cols,n); g.drawImage(img, 0, 0, cols, n);
+  return {n, d: g.getImageData(0, 0, cols, n).data};
+}
+async function compare(ua, ub) {
+  if (DC[ua+ub]) return DC[ua+ub];
+  const [ia, ib] = await Promise.all([loadImg(ua), loadImg(ub)]);
+  const rh = Math.max(ia.naturalHeight/ia.naturalWidth, ib.naturalHeight/ib.naturalWidth) / DIFF_ROWS;
+  const K = 24, A = rowsOf(ia, rh, K), B = rowsOf(ib, rh, K), F = 96, a2 = rowsOf(ia, rh, F), b2 = rowsOf(ib, rh, F), n = A.n, m = B.n, W = m+1;
+  const dist = (i, j) => { let s = 0, p = i*K*4, q = j*K*4; for (let k = 0; k < K; k++, p += 4, q += 4) s += Math.abs(A.d[p]-B.d[q]) + Math.abs(A.d[p+1]-B.d[q+1]) + Math.abs(A.d[p+2]-B.d[q+2]); return s / (K*765); };
+  let prev = new Float32Array(W), cur = new Float32Array(W); const tr = new Uint8Array((n+1)*W);
+  for (let j = 1; j <= m; j++) { prev[j] = j*DIFF_GAP; tr[j] = 2; }
+  for (let i = 1; i <= n; i++) {
+    cur[0] = i*DIFF_GAP; tr[i*W] = 1;
+    for (let j = 1; j <= m; j++) { const x = prev[j-1] + dist(i-1, j-1), u = prev[j] + DIFF_GAP, l = cur[j-1] + DIFF_GAP;
+      if (x <= u && x <= l) { cur[j] = x; tr[i*W+j] = 0; } else if (u <= l) { cur[j] = u; tr[i*W+j] = 1; } else { cur[j] = l; tr[i*W+j] = 2; } }
+    [prev, cur] = [cur, prev];
+  }
+  const local = (i, j) => { let best = 0; for (let k = 0; k < F; k += 6) { let s = 0; for (let t = k; t < k+6; t++) { const p = (i*F+t)*4, q = (j*F+t)*4; s += Math.abs(a2.d[p]-b2.d[q]) + Math.abs(a2.d[p+1]-b2.d[q+1]) + Math.abs(a2.d[p+2]-b2.d[q+2]); } best = Math.max(best, s/(6*765)); } return best; };
+  const ops = []; for (let i = n, j = m; i || j;) { const t = tr[i*W+j]; if (t === 0) { i--; j--; ops.push([i, j, local(i, j) > DIFF_LOCAL ? 3 : 0]); } else if (t === 1) { i--; ops.push([i, j, 1]); } else { j--; ops.push([i, j, 2]); } }
+  ops.reverse();
+  // 이어진 구간으로 묶는다. 사이에 같은 줄이 3줄 이하면 한 구간으로 본다
+  const seg = []; let s = null, calm = 0;
+  for (const [i, j, t] of ops) {
+    if (!t) { if (s && ++calm > 3) { seg.push(s); s = null; } continue; }
+    if (!s) s = {a0:i, b0:j, a1:i, b1:j, del:0, add:0, chg:0}; calm = 0;
+    if (t !== 2) s.a1 = i+1; if (t !== 1) s.b1 = j+1; s.a1 = Math.max(s.a1, s.a0); s.b1 = Math.max(s.b1, s.b0);
+    if (t === 1) s.del++; else if (t === 2) s.add++; else s.chg++;
+  }
+  if (s) seg.push(s);
+  const out = seg.filter(s => s.del + s.add + s.chg >= 3).map(s => ({type: s.chg || (s.del && s.add && Math.min(s.del, s.add) > .25*Math.max(s.del, s.add)) ? "chg" : s.del >= s.add ? "del" : "add",
+    a0:s.a0*rh, a1:s.a1*rh, b0:s.b0*rh, b1:s.b1*rh}));
+  return DC[ua+ub] = out;
+}
+async function runDiff(my) {
+  const pairs = []; for (let i = 1; i < panes.length; i++) { const a = panes[i-1], b = panes[i]; if (a.dev === b.dev && a.r.file && b.r.file && a.msg.textContent.indexOf("기간") < 0 && (a.f === b.f || S.cmp === "one")) pairs.push([a, b]); }
+  const box = $("difft"); if (!pairs.length) { box.replaceChildren(el("span","muted","비교할 이전 캡처가 없습니다")); return; }
+  box.replaceChildren(el("span","muted","달라진 곳 찾는 중…"));
+  const cnt = {del:0, add:0, chg:0}; let bad = false;
+  for (const [a, b] of pairs) {
+    if (a.r.file[0] === b.r.file[0]) continue;
+    let L; try { L = await compare(urlOf(a.r.file), urlOf(b.r.file)); } catch { bad = true; continue; }
+    if (my !== seq) return;
+    const put = (x, y0, y1, t) => { const m = el("div", "mark m-"+t); m._y = [y0, y1]; x.wrap.append(m); return m; };
+    for (const s of L) { cnt[s.type]++; const e = []; if (s.type !== "add" && s.a1 > s.a0) e.push(put(a, s.a0, s.a1, s.type)); if (s.type !== "del" && s.b1 > s.b0) e.push(put(b, s.b0, s.b1, s.type)); marks.push({a, b, s, e}); }
+  }
+  layoutMarks();
+  const c = [["del","사라짐","c-err"],["add","새로 생김","c-ok"],["chg","바뀜","c-warn"]].filter(k => cnt[k[0]]).map(k => el("span","chip "+k[2],`${k[1]} ${cnt[k[0]]}`));
+  if (bad) c.push(el("span","chip c-err","일부 이미지 비교 실패"));
+  if (!c.length) c.push(el("span","chip c-ok","달라진 곳 없음"));
+  if (marks.length) { const p = el("button","btn","이전"), n = el("button","btn","다음"); p.title = "P"; n.title = "N"; p.onclick = () => jump(-1); n.onclick = () => jump(1); c.push(p, n); }
+  box.replaceChildren(...c);
+}
+// 표시 위치는 이미지 폭에 대한 비율이라 % 로는 못 쓴다 → 이미지 높이 비율로 바꿔 넣는다
+function layoutMarks() { for (const m of marks) for (const e of m.e) { const i = e.parentNode?.querySelector("img"); if (!i) continue;
+  const set = () => { const h = i.naturalHeight / i.naturalWidth; e.style.top = e._y[0]/h*100 + "%"; e.style.height = Math.max(.02, (e._y[1]-e._y[0])/h*100) + "%"; };
+  i.naturalWidth ? set() : i.addEventListener("load", set, {once:true}); } }
+function jump(k) {
+  if (!marks.length) return; markI = (markI + k + marks.length) % marks.length; if (markI < 0) markI = 0;
+  marks.forEach((m, i) => m.e.forEach(e => e.classList.toggle("cur", i === markI)));
+  const {a, b, s} = marks[markI]; for (const x of panes) x.off = 0; a.off = s.a0 - s.b0;
+  pos = {...pos, y: Math.max(0, s.b0 - .08), dev: b.dev}; if (b.w) pos.f = Math.min(1, pos.y*b.w / Math.max(1, b.view.scrollHeight - b.view.clientHeight));
+  panes.forEach(place); a.pane.scrollIntoView({inline:"nearest", block:"nearest"});
+}
+
+// ─── 목록, 날짜 줄, 버튼 상태 ───
+function ui() {
+  for (const k of ["dev","cmp"]) for (const b of $(k).children) b.classList.toggle("on", b.dataset.v === S[k]);
+  for (const b of $("zoom").children) b.classList.toggle("on", b.dataset.v === S.zoom && Math.abs(S.mul-1) < .01);
+  $("diff").classList.toggle("on", S.diff); $("sync").classList.toggle("on", S.sync); $("align").hidden = $("bothl").hidden = !S.fb; $("align").value = S.align;
+}
+function side() {
+  const L = siteList(), box = $("sites"); box.replaceChildren(...L.map(s => {
+    const p = pageOf(S.fa, s) || pageOf(S.fb, s), b = el("button", s === S.site ? "on" : ""); b.append(el("span","dot d-"+stateOf(pageOf(S.fa, s), mainDev(), S.date)), el("span","",s), el("span","c",country(s)));
+    const n = pagesOf(S.fa, s).length; if (n > 1) b.append(el("span","n",`${n}페이지`)); b.title = p?.page || ""; b.onclick = () => { S.site = s; go(); }; return b; }));
+  if (!L.length) box.append(el("div","muted","맞는 site가 없습니다"));
+  box.querySelector(".on")?.scrollIntoView({block:"nearest"});
+}
+const nice = s => s.replace(/_page(?=_|$)/, "").replace(/_/g, " / ");
+function pagebar() {
+  const box = $("pages"), d = $("difft") || el("div"); d.id = "difft"; box.replaceChildren(el("b","",S.site), el("span","muted",country(S.site)));
+  for (const f of S.fb ? [S.fa, S.fb] : [S.fa]) {
+    const L = pagesOf(f, S.site), cur = pageOf(f, S.site); if (!L.length) continue;
+    if (S.fb) box.append(el("span","muted",f));
+    if (L.length === 1) { box.append(el("span","",nice(cur.page))); continue; }
+    const s = el("select"); s.title = f === S.fa ? "[ ] : 다른 페이지" : "다른 페이지"; s.style.maxWidth = "340px"; s.setAttribute("aria-label","페이지");
+    for (const p of L) { const o = el("option","",`${nice(p.page)} (${Math.max(Object.keys(p.pc).length, Object.keys(p.mo).length)})`); o.value = p.page; o.selected = p === cur; s.append(o); }
+    s.onchange = () => { PICK[f+"|"+S.site] = s.value; s.blur(); go(); }; box.append(s);
+  }
+  box.append(d);
+}
+function datebar() {
+  const multi = S.cmp === "multi", row = (f, days, set) => { const r = el("div","drow"), t = el("div","ticks"), p = pageOf(f, S.site); r.append(el("span","lab muted",S.fb ? f : multi ? `${days.length}일 선택` : full(days[0])));
+    for (const d of IDX[f].dates) { const s = stateOf(p, mainDev(), d), b = el("button", days.includes(d) ? "on" : ""); b.append(el("i","d-"+s), fmt(d));
+      b.title = `${full(d)} ${s === "ok" ? "새로 저장됨" : s === "none" ? "기록 없음" : ST[statusOf(p, mainDev(), d)] || ""}`; b.setAttribute("aria-pressed", days.includes(d)); b.onclick = () => set(d); t.append(b); }
+    r.append(t); return r; };
+  const rows = [row(S.fa, daysA(), d => { if (multi) { S.multi = toggleDay(S.multi, d); S.date = S.multi[S.multi.length-1]; } else S.date = d; go(); })];
+  if (S.fb) rows.push(row(S.fb, daysB(), d => { if (multi) { S.multiB = toggleDay(daysB().filter(x => IDX[S.fb].dates.includes(x)), d); S.dateB = S.multiB[S.multiB.length-1]; } else S.dateB = d; S.align = "free"; go(); }));
+  if (multi) { const b = el("button","btn","선택 초기화"); b.title = "지금 날짜와 바로 앞 저장일들로 다시 고릅니다"; b.onclick = () => { S.multi = []; if (S.align === "free") S.align = "same"; go(); }; rows[0].append(b); }
+  $("dates").replaceChildren(...rows);
+  for (const t of $("dates").querySelectorAll(".ticks")) { const o = [...t.querySelectorAll(".on")].pop(); if (!o) continue; t.scrollLeft = o.offsetLeft - t.offsetLeft - t.clientWidth/2; }
+}
+function save() {
+  try { localStorage.setItem("pcv", JSON.stringify({...S, both:$("both").checked})); } catch {}
+}
+function go() {
+  const L = siteList(); if (!L.includes(S.site) && L.length && !$("q").value && !$("newonly").checked) S.site = L[0];
+  fixMulti(); ui(); side(); pagebar(); datebar(); draw(); zoomLabel(); save();
+}
+// 목록을 다 읽은 뒤에 화면 상태를 바꾼다. 읽는 동안 키를 눌러도 이전 화면에서 움직인다
+let want = 0;
+async function setFolders(fa, fb, first) {
+  const my = ++want; if (!IDX[fa] || (fb && !IDX[fb])) toast("폴더를 읽는 중…", 60000);
+  try { await Promise.all([load(fa), load(fb)]); } catch (e) { if (my === want) { toast("폴더를 읽지 못했습니다: " + e.message); $("fa").value = S.fa; $("fb").value = S.fb; } return; }
+  if (my !== want) return; $("toast").hidden = true;
+  S.fa = fa; S.fb = fb; $("fa").value = fa; $("fb").value = fb;
+  const a = IDX[S.fa].dates, b = S.fb ? IDX[S.fb].dates : [];
+  if (!a.includes(S.date)) S.date = a[a.length-1] || "";
+  if (b.length) {
+    if (!b.includes(S.dateB)) S.dateB = b[b.length-1];
+    if (!first) { S.align = "same"; if (a.length && (a[a.length-1] < b[0] || a[0] > b[b.length-1])) { S.align = "nth"; S.date = a[0]; toast("두 폴더의 기간이 겹치지 않아 시작 후 며칠째로 맞췄습니다"); } }
+  }
+  if (!a.length) { ui(); $("sites").replaceChildren(); $("pages").replaceChildren(el("span","muted","이 폴더에는 아직 캡처가 없습니다. 위에서 다른 폴더를 고르세요."), Object.assign(el("div"),{id:"difft"})); $("panes").replaceChildren(); $("dates").replaceChildren(); panes = []; save(); return; }
+  go();
+}
+function toast(t, ms = 3500) { const o = $("toast"); o.textContent = t; o.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => o.hidden = true, ms); }
+
+// ─── 이동 ───
+const step = (L, cur, k) => { const i = L.indexOf(cur); return i < 0 ? L[0] : L[Math.min(L.length-1, Math.max(0, i+k))]; };
+function moveSite(k) { const L = siteList(); if (L.length) { S.site = step(L, S.site, k); go(); } }
+function moveDate(k, jumpSaved) {
+  if (S.cmp === "multi") { const n = shiftDays(IDX[S.fa].dates, S.multi, k); if (n !== S.multi) { S.multi = n; S.date = n[n.length-1]; go(); } return; }
+  let L = IDX[S.fa].dates; if (jumpSaved) { const p = pageOf(S.fa, S.site); L = p ? Object.keys(p[mainDev()]).sort() : []; const n = k > 0 ? L.find(d => d > S.date) : L.filter(d => d < S.date).pop(); if (!n) return toast("더 저장된 날짜가 없습니다"); S.date = n; return go(); }
+  const n = step(L, S.date, k); if (n !== S.date) { S.date = n; go(); } else toast(k > 0 ? "마지막 날짜입니다" : "첫 날짜입니다");
+}
+function moveB(k) { if (!S.fb) return; const L = IDX[S.fb].dates, c = dateB();
+  if (S.cmp === "multi") { S.multiB = shiftDays(L, daysB().filter(d => L.includes(d)), k); S.align = "free"; return go(); } S.align = "free"; S.dateB = L.includes(c) ? step(L, c, k) : L[k > 0 ? 0 : L.length-1]; go(); }
+function movePage(k) { const L = pagesOf(S.fa, S.site); if (L.length < 2) return; const i = (L.indexOf(pageOf(S.fa, S.site)) + k + L.length) % L.length; PICK[S.fa+"|"+S.site] = L[i].page; go(); }
+const cycle = (L, v) => L[(L.indexOf(v)+1) % L.length];
+function toggleDiff() { S.diff = !S.diff; if (S.diff && S.cmp === "one" && !S.fb) S.cmp = "prev"; go(); }
+async function refresh() { const o = [S.fa, S.fb].filter(Boolean); $("refresh").textContent = "불러오는 중…"; try { for (const f of o) await load(f, true); go(); toast("목록을 새로 불러왔습니다"); } catch { toast("불러오지 못했습니다. 실행 창이 켜져 있는지 확인하세요"); } $("refresh").textContent = "새로고침"; }
+
+document.addEventListener("keydown", e => {
+  if ($("help").open || e.altKey || !panes.length) return; const t = e.target.tagName;
+  if (t === "INPUT" && e.target.type === "search") { if (e.key === "Enter") { const L = siteList(); if (L.length) { S.site = L[0]; e.target.blur(); go(); } } if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return; }
+  if (e.ctrlKey || e.metaKey) { if (["+","=","-","0"].includes(e.key)) { e.preventDefault(); e.key === "0" ? setZoom("fit",1) : zoomBy(e.key === "-" ? 1/ZOOM_STEP : ZOOM_STEP); } return; }
+  if (t === "SELECT") e.target.blur();
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, v = panes.find(x => x.main) || panes[0], page = d => v.view.scrollBy(0, d*v.view.clientHeight*.85);
+  const A = {ArrowUp:()=>moveSite(-1), ArrowDown:()=>moveSite(1), ArrowLeft:()=>moveDate(-1,e.shiftKey), ArrowRight:()=>moveDate(1,e.shiftKey), "[":()=>movePage(-1), "]":()=>movePage(1), ",":()=>moveB(-1), ".":()=>moveB(1),
+    m:()=>{S.dev=cycle(["pc","mo","both"],S.dev);go()}, c:()=>{S.cmp=cycle(["one","prev","multi"],S.cmp);go()}, d:toggleDiff, n:()=>jump(1), p:()=>jump(-1), "+":()=>zoomBy(ZOOM_STEP), "=":()=>zoomBy(ZOOM_STEP), "-":()=>zoomBy(1/ZOOM_STEP),
+    "0":()=>setZoom("fit",1), "1":()=>setZoom("natural",1), f:()=>setZoom("whole",1), s:()=>{S.sync=!S.sync;ui();save()}, r:refresh, "?":()=>$("help").showModal(), " ":()=>page(e.shiftKey?-1:1), PageDown:()=>page(1), PageUp:()=>page(-1), Home:()=>v.view.scrollTo(0,0), End:()=>v.view.scrollTo(0,v.view.scrollHeight)}[k];
+  if (!A) return; e.preventDefault(); A();
+});
+for (const k of ["dev","cmp"]) $(k).onclick = e => { const v = e.target.dataset.v; if (v) { S[k] = v; e.target.blur(); go(); } };
+$("zoom").onclick = e => { const v = e.target.dataset.v; if (v) { e.target.blur(); setZoom(v, 1); } };
+$("zin").onclick = () => zoomBy(ZOOM_STEP); $("zout").onclick = () => zoomBy(1/ZOOM_STEP);
+$("diff").onclick = toggleDiff; $("sync").onclick = () => { S.sync = !S.sync; ui(); save(); }; $("refresh").onclick = refresh; $("helpb").onclick = () => $("help").showModal();
+$("fa").onchange = e => { const fa = e.target.value, fb = $("fb").value; e.target.blur(); setFolders(fa, fb === fa ? "" : fb); };
+$("fb").onchange = e => { const fa = $("fa").value; let fb = e.target.value; e.target.blur(); if (fb === fa) { e.target.value = S.fb; return toast("왼쪽과 다른 폴더를 고르세요"); } setFolders(fa, fb); };
+$("align").onchange = e => { if (e.target.value === "free") S.multiB = daysB().slice(), S.dateB = IDX[S.fb].dates.includes(dateB()) ? dateB() : S.dateB; S.align = e.target.value; e.target.blur(); go(); };
+$("q").oninput = side; $("both").onchange = $("newonly").onchange = e => { e.target.blur(); const L = siteList(); if (L.length && !L.includes(S.site)) S.site = L[0]; go(); };
+$("theme").onchange = e => { document.documentElement.dataset.theme = e.target.value; try { localStorage.setItem("pcv-theme", e.target.value); } catch {} e.target.blur(); };
+$("help").addEventListener("click", e => { if (e.target === $("help")) $("help").close(); });
+new ResizeObserver(() => { panes.forEach(x => { size(x); place(x); }); zoomLabel(); }).observe($("panes"));
+
+(async () => {
+  let old = {}, seen = true; try { old = JSON.parse(localStorage.getItem("pcv") || "{}"); seen = localStorage.getItem("pcv-help"); const t = localStorage.getItem("pcv-theme"); if (t) document.documentElement.dataset.theme = $("theme").value = t; } catch {}
+  const {folders} = await (await fetch("/api/folders")).json();
+  if (!folders.length) { $("pages").append(el("span","muted","캡처 폴더가 없습니다. run_web.bat 이 캡처 폴더 안에 있는지 확인하세요.")); return; }
+  for (const f of folders) for (const id of ["fa","fb"]) { const o = el("option","",f); o.value = f; $(id).append(o); }
+  const none = el("option","","없음"); none.value = ""; $("fb").prepend(none);
+  for (const k in S) if (k in old && typeof old[k] === typeof S[k]) S[k] = old[k];
+  if (!["one","prev","multi"].includes(S.cmp)) S.cmp = "one";
+  if ("both" in old) $("both").checked = old.both;
+  if (!folders.includes(S.fa)) { S.fa = folders[0]; for (const f of folders) { await load(f); if (IDX[f].dates.length > 1) { S.fa = f; break; } } S.date = ""; }
+  if (!folders.includes(S.fb) || S.fb === S.fa) S.fb = "";
+  await setFolders(S.fa, S.fb, true);
+  if (!seen) { $("help").showModal(); try { localStorage.setItem("pcv-help","1"); } catch {} }
+})();
+</script>
+</body>
+</html>
