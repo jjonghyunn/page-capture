@@ -179,7 +179,7 @@ kbd { font:600 12px Consolas,Menlo,monospace; border:1px solid var(--line); back
     <li><b>배너나 버튼의 콜값 확인:</b> "요소 보기"를 켜고 이미지 위에 마우스를 올립니다. 컴포넌트 이름, 클릭 요소인지 아닌지, 콜값(eVar, prop, event), 태깅 속성, 이동 주소가 나옵니다. 클릭하면 오른쪽 아래에 표로 정리되고, 값을 누르면 값만, 이름을 누르면 "이름 = 값"이 복사됩니다. 같은 컴포넌트의 클릭 요소 목록은 복사해 엑셀에 붙일 수 있습니다.</li>
     <li><b>띄엄띄엄 떨어진 날짜 비교:</b> "여러 날짜"를 누르고 아래 날짜를 하나씩 누르면 고른 날만 나란히 뜹니다. 다시 누르면 빠지고, <kbd>←</kbd> <kbd>→</kbd> 는 고른 날짜를 한꺼번에 옮깁니다.</li>
     <li><b>offer 페이지와 캠페인 페이지 비교:</b> 위쪽 "비교"에서 두 번째 폴더를 고릅니다.</li>
-    <li><b>같은 site의 URL끼리 비교:</b> 페이지가 여러 개인 site에서 "여러 URL"을 누르고 볼 페이지를 고릅니다. 달라진 곳, 여러 날짜와 같이 쓸 수 있습니다.</li>
+    <li><b>같은 site의 URL끼리 비교:</b> 페이지가 여러 개인 site에서 "여러 URL"을 누르고 볼 페이지를 고릅니다. "달라진 곳"을 같이 켜면 URL마다 자기 이전 날짜와 비교하고, 서로 다른 URL끼리는 비교하지 않습니다.</li>
     <li><b>언제 크게 바뀌었는지 찾기:</b> 아래 날짜 버튼의 막대를 봅니다. 길수록 직전 저장분과 많이 다르고, 빨간색은 크게 바뀐 날입니다. 이미지가 아니라 html 의 글자, 링크, 이미지 파일명을 비교하므로 캡처 때 로딩이 덜 된 것은 잡히지 않습니다. 마우스를 올리면 개수가 나옵니다.</li>
     <li><b>기간이 다른 캠페인끼리:</b> 날짜 맞춤을 "시작 후 며칠째로"로 바꿉니다.</li>
     <li><b>오늘 바뀐 나라만 훑기:</b> 왼쪽의 "이 날짜에 새로 저장된 site만"을 켭니다.</li>
@@ -466,8 +466,10 @@ async function compare(ua, ub) {
   return DC[ua+ub] = out;
 }
 async function runDiff(my) {
-  const pairs = []; for (let i = 1; i < panes.length; i++) { const a = panes[i-1], b = panes[i]; if (a.dev === b.dev && a.r.file && b.r.file && a.msg.textContent.indexOf("기간") < 0 && (a.p === b.p || S.cmp === "one")) pairs.push([a, b]); }
-  const box = $("difft"); if (!pairs.length) { box.replaceChildren(el("span","muted","비교할 이전 캡처가 없습니다")); return; }
+  // 같은 페이지의 날짜끼리, 또는 두 폴더끼리만 비교한다. 한 폴더의 서로 다른 URL 은 원래 내용이 달라 비교하지 않는다
+  const same = (a, b) => a.p === b.p || (S.cmp === "one" && a.f !== b.f && (!S.pgs || a.p?.page === b.p?.page));
+  const pairs = []; panes.forEach((b, i) => { const a = panes.slice(0, i).reverse().find(a => a.dev === b.dev && same(a, b)); if (a && a.r.file && b.r.file && a.msg.textContent.indexOf("기간") < 0) pairs.push([a, b]); });
+  const box = $("difft"); if (!pairs.length) { box.replaceChildren(el("span","muted",S.cmp === "one" && !S.fb ? "\"이전 날\"이나 \"여러 날짜\"를 고르면 달라진 곳이 나옵니다" : "비교할 이전 캡처가 없습니다")); return; }
   runList(my, pairs);
   box.replaceChildren(el("span","muted","달라진 곳 찾는 중…"));
   let bad = false;
@@ -512,7 +514,7 @@ function jump(k) {
 }
 
 // ─── 요소 보기: 같이 저장된 MHTML 을 보이지 않는 틀에 그려 위치와 태깅을 읽는다. 화면에는 캡처 이미지만 보인다 ───
-const UI_V = "1.4";                     // viewer.py 의 VERSION 과 같게 올린다
+const UI_V = "1.5";                     // viewer.py 의 VERSION 과 같게 올린다
 const LOAD_WAIT = 8000;                 // 완료 신호가 안 올 때 기다리는 시간(ms)
 const EL = {}, EL_V = "2";              // 읽은 결과 (이미지별). 읽는 방법을 바꾸면 EL_V 를 올려 저장된 결과를 버린다
 let SLOTS = null, elChain = Promise.resolve(), hov = null, sel = null;
@@ -784,7 +786,7 @@ function pagebar() {
   if ([S.fa, S.fb].some(f => f && pagesOf(f, S.site).length > 1)) { const b = el("button","btn" + (S.pgs ? " on" : ""),"여러 URL"); b.id = "pgs"; b.title = "U: 이 site의 여러 페이지를 골라 나란히 보기"; b.onclick = togglePgs; box.append(b); }
   box.append(d);
 }
-function togglePgs() { S.pgs = !S.pgs; if (S.pgs && pagesOf(S.fa, S.site).length < 2 && !(S.fb && pagesOf(S.fb, S.site).length > 1)) toast("이 site는 페이지가 하나뿐입니다. 여러 개인 site에서 나란히 나옵니다"); go(); }
+function togglePgs() { S.pgs = !S.pgs; if (S.pgs && S.diff && S.cmp === "one" && !S.fb) S.cmp = "prev"; if (S.pgs && pagesOf(S.fa, S.site).length < 2 && !(S.fb && pagesOf(S.fb, S.site).length > 1)) toast("이 site는 페이지가 하나뿐입니다. 여러 개인 site에서 나란히 나옵니다"); go(); }
 function datebar() {
   const multi = S.cmp === "multi", row = (f, days, set) => { const r = el("div","drow"), t = el("div","ticks"), p = pageOf(f, S.site); r.append(el("span","lab muted",S.fb ? f : multi ? `${days.length}일 선택` : full(days[0])));
     for (const d of IDX[f].dates) { const s = stateOf(p, mainDev(), d), b = el("button", days.includes(d) ? "on" : ""); b.append(el("i","d-"+s), fmt(d));
@@ -861,7 +863,7 @@ function moveB(k) { if (!S.fb) return; const L = IDX[S.fb].dates, c = dateB();
 function movePage(k) { const L = pagesOf(S.fa, S.site); if (L.length < 2) return; const i = (L.indexOf(pageOf(S.fa, S.site)) + k + L.length) % L.length; PICK[S.fa+"|"+S.site] = L[i].page; delete MORE[S.fa+"|"+S.site]; go(); }
 const cycle = (L, v) => L[(L.indexOf(v)+1) % L.length];
 function toggleInsp() { S.insp = !S.insp; ui(); save(); unhover(); unpick(); if (S.insp) loadElements(seq); else panes.forEach(x => capNote(x)); }
-function toggleDiff() { S.diff = !S.diff; if (S.diff && S.cmp === "one" && !S.fb && pagesOn(S.fa).length < 2) S.cmp = "prev"; go(); }
+function toggleDiff() { S.diff = !S.diff; if (S.diff && S.cmp === "one" && !S.fb) S.cmp = "prev"; go(); }
 async function refresh() { const o = [S.fa, S.fb].filter(Boolean); $("refresh").textContent = "불러오는 중…"; try { for (const f of o) await load(f, true); go(); toast("목록을 새로 불러왔습니다"); } catch { toast("불러오지 못했습니다. 실행 창이 켜져 있는지 확인하세요"); } $("refresh").textContent = "새로고침"; }
 
 document.addEventListener("keydown", e => {
