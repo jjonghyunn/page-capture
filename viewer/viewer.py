@@ -1,11 +1,15 @@
 # viewer.py
-# 2026-12-23  Jonghyun Park w/ Claude  - 신규: 페이지 캡처를 브라우저에서 날짜별, 폴더별로 비교해 보는 뷰어
+# 2026-12-24  Jonghyun Park w/ Claude  - 화면과 서버 버전이 다르면 알리고, 옛 버전이 켜져 있어도 새로 연다
+# 2026-12-24  Jonghyun Park w/ Claude  - 요소 보기(컴포넌트, 콜값), 컴포넌트 사라짐/새로 생김 목록용 MHTML 읽기 추가
 #
 # 캡처 폴더의 run_web.bat 이 이 파일을 실행한다. 추가 설치 없이 Python 3.9 이상이면 된다.
 # 캡처 파일은 읽기만 한다 (지우기, 고치기, 옮기기 없음).
 import argparse
 import ctypes
 import datetime as dt
+import email
+import hashlib
+import html
 import json
 import os
 import re
@@ -19,7 +23,7 @@ import zipfile
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, unquote, urljoin, urlparse
 
 # ════ 사용자가 바꿀 수 있는 부분 ════
 PORT = 8511                 # 이미 쓰는 중이면 다음 번호를 찾는다
@@ -28,17 +32,22 @@ OPEN_BROWSER = True
 KEEP_DOWNLOADED = 60        # 뷰어가 내려받은 온라인 전용 파일을 PC 에 남겨 두는 최대 개수 (넘으면 오래된 것부터 온라인 전용으로)
 DOWNLOAD_TRIES = 3          # 온라인 전용 파일을 못 받았을 때 시도 횟수
 REPORT_NAME = "_daily_report.xlsx"   # 캠페인 폴더 안의 일일 리포트
+KEEP_PAGES = 4              # 메모리에 펼쳐 두는 MHTML 개수
+LOAD_FONTS = True           # 요소 위치를 맞추려고 원본 사이트의 글꼴 파일을 받을지 (받은 글꼴은 PC 에 남겨 다시 받지 않음)
 CN_DOMAIN_SUFFIX = (".com.cn", ".cn")   # 이 도메인은 sitecode 를 CN 으로 본다
 
 # ════ 내부 사용 ════
 HERE = Path(__file__).resolve().parent
 APP_ID = "page-capture-viewer"
+VERSION = "1.2"             # index.html 의 UI_V 와 같게 올린다 (다르면 화면에 다시 실행하라고 나옴)
 IMAGE_EXTS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 NAME_RE = re.compile(r"^(.+?)_(PC|MO)_(.+)_(\d{6}|\d{4})\.(?:jpe?g|png)$", re.I)
 FOLDER_YM_RE = re.compile(r"^(\d{2})(\d{2})(?!\d)")
 XL = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 ATTR_OFFLINE, ATTR_PINNED, ATTR_UNPINNED, ATTR_RECALL = 0x1000, 0x80000, 0x100000, 0x400000
-STATE_FILE = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "page_capture_viewer" / "downloaded.json"
+DATA_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "page_capture_viewer"
+STATE_FILE = DATA_DIR / "downloaded.json"
+MAX_POST = 8_000_000
 
 ROOT = HERE.parent
 
@@ -167,7 +176,7 @@ _index_lock = threading.Lock()
 
 def build_index(folder):
     ym = folder_ym(folder)
-    pages, dates = {}, set()
+    pages, dates, mhtml = {}, set(), {}
 
     def walk(d, depth):
         with os.scandir(d) as it:
@@ -175,6 +184,10 @@ def build_index(folder):
                 if e.is_dir(follow_symlinks=False):
                     if depth < 3:
                         walk(e.path, depth + 1)
+                    continue
+                if e.name.lower().endswith(".mhtml"):
+                    st = e.stat()
+                    mhtml[e.path[:-6]] = 2 if getattr(st, "st_file_attributes", 0) & (ATTR_OFFLINE | ATTR_RECALL) else 1
                     continue
                 m = NAME_RE.match(e.name)
                 if not m:
@@ -191,6 +204,11 @@ def build_index(folder):
                 dates.add(day)
 
     walk(ROOT / folder, 0)
+    # 이미지 옆에 같은 이름의 MHTML 이 있으면 1(PC 에 있음) 또는 2(온라인 전용), 없으면 0
+    for p in pages.values():
+        for dev in ("pc", "mo"):
+            for x in p[dev].values():
+                x.append(mhtml.get(os.path.splitext(os.path.join(ROOT, x[0].replace("/", os.sep)))[0], 0))
     rep = read_report(folder, ym)
     for (site, page), p in pages.items():
         r = rep.get(norm_key(site, page))
@@ -269,6 +287,119 @@ def release_leftover():
         pass
 
 
+def read_file(path):
+    """파일을 읽는다. 온라인 전용이면 읽는 순간 OneDrive 가 내려받는다. 일시적인 실패는 잠시 뒤 다시 읽는다."""
+    online = attrs_of(path) & (ATTR_OFFLINE | ATTR_RECALL)
+    for n in range(DOWNLOAD_TRIES):
+        try:
+            body = path.read_bytes()
+            break
+        except OSError as e:
+            print(f"[알림] 내려받기 실패 {n + 1}/{DOWNLOAD_TRIES}: {path.name} ({e})")
+            if n + 1 == DOWNLOAD_TRIES:
+                raise
+            time.sleep(2)
+    if online:
+        remember_downloaded(str(path))
+    return body
+
+
+# ─── MHTML ───
+# 캡처와 같이 저장된 MHTML 을 브라우저의 보이지 않는 틀에 그려서 요소 위치와 태깅 속성을 읽는다.
+# 스크립트는 실행하지 않고, 글꼴 말고는 바깥 주소로 나가지 않는다 (PAGE_CSP).
+PAGE_CSP = "default-src 'self' data: 'unsafe-inline'; script-src 'none'; frame-src 'none'; form-action 'none'"
+_pages = OrderedDict()
+_pages_lock = threading.Lock()
+
+
+def parse_mhtml(raw, key):
+    parts, loc, base = [], {}, {}
+    for x in email.message_from_bytes(raw).walk():
+        if x.is_multipart():
+            continue
+        i = len(parts)
+        parts.append([x.get_content_type(), x.get_payload(decode=True) or b""])
+        u = (x["Content-Location"] or "").strip()
+        if u:
+            loc.setdefault(u, i)
+            base[i] = u
+        if x["Content-ID"]:
+            loc.setdefault("cid:" + x["Content-ID"].strip("<> "), i)
+    main = next(i for i, p in enumerate(parts) if p[0] == "text/html")
+
+    def rewrite(i):
+        def link(u):
+            v = html.unescape(u.strip())
+            try:
+                full = urljoin(base.get(i, ""), v)
+            except ValueError:
+                return None
+            n = loc.get(v, loc.get(full))
+            if n is None and LOAD_FONTS and re.search(r"\.woff2?(?:$|\?)", full) and full.startswith("https://"):
+                n = loc[full] = len(parts)
+                parts.append(["font/woff2", full])      # 글꼴은 MHTML 에 안 들어 있어 필요할 때 받는다
+            return None if n is None else f"/part/{key}/{n}"
+
+        def css(m):
+            u = link(m[2])
+            return f"url({m[1]}{u}{m[1]})" if u else m[0]
+
+        def attr(m):
+            u = link(m[2])
+            return f'{m[1]}"{u}"' if u else m[0]
+
+        def srcset(m):
+            out = []
+            for c in re.split(r",\s+", m[2].strip()):
+                w = c.split()
+                if w:
+                    out.append(" ".join([link(w[0]) or w[0]] + w[1:]))
+            return f'{m[1]}"{", ".join(out)}"'
+
+        s = parts[i][1].decode("utf-8", "replace")
+        s = re.sub(r"""url\((["']?|&quot;)([^)"']+?)\1\)""", css, s)
+        if parts[i][0] == "text/html":
+            # 링크(a) 의 주소는 화면에 보여줄 값이라 바꾸지 않는다
+            s = re.sub(r"<(?!a\s)[a-zA-Z][^>]*>", lambda t: re.sub(r'(\s(?:src|href|poster)=)"([^"]*)"', attr, re.sub(r'(\ssrcset=)"([^"]*)"', srcset, t[0])), s)
+            s = re.sub(r'\sloading="?lazy"?', "", s)
+            s = s.replace("</head>", "<style>html::-webkit-scrollbar{display:none}*{animation:none!important;transition:none!important}</style></head>", 1)
+        parts[i][1] = s.encode("utf-8")
+
+    for i in range(len(parts)):
+        if parts[i][0] in ("text/html", "text/css"):
+            rewrite(i)
+    return {"main": main, "parts": parts}
+
+
+def get_page(path):
+    st = path.stat()
+    key = hashlib.sha1(f"{path}|{st.st_size}|{int(st.st_mtime)}".encode("utf-8")).hexdigest()[:16]
+    with _pages_lock:
+        if key in _pages:
+            _pages.move_to_end(key)
+            return key, _pages[key]
+    page = parse_mhtml(read_file(path), key)
+    with _pages_lock:
+        _pages[key] = page
+        while len(_pages) > KEEP_PAGES:
+            _pages.popitem(last=False)
+    return key, page
+
+
+def load_font(url):
+    f = DATA_DIR / "fonts" / hashlib.sha1(url.encode("utf-8")).hexdigest()
+    if f.is_file():
+        return f.read_bytes()
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=8) as r:
+            b = r.read()
+    except (OSError, ValueError):
+        return b""                      # 못 받으면 기본 글꼴로 그리고, 위치는 화면에서 보정한다
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(b)
+    return b
+
+
 # ─── 서버 ───
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -298,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/":
                 return self.send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
             if u.path == "/api/ping":
-                return self.send_json({"app": APP_ID, "root": str(ROOT)})
+                return self.send_json({"app": APP_ID, "root": str(ROOT), "v": VERSION})
             if u.path == "/api/folders":
                 return self.send_json({"root": ROOT.name, "folders": list_folders()})
             if u.path == "/api/index":
@@ -306,6 +437,18 @@ class Handler(BaseHTTPRequestHandler):
                 if f not in list_folders():
                     return self.send_json({"error": "폴더를 찾지 못했습니다"}, 404)
                 return self.send(200, get_index(f, q.get("refresh") == "1"), "application/json; charset=utf-8")
+            if u.path == "/api/slots":
+                f = HERE / "tag_slots.json"
+                return self.send(200, f.read_bytes() if f.is_file() else b"{}", "application/json; charset=utf-8")
+            if u.path == "/api/elements":
+                f = self.element_file(q)
+                if not f.is_file():
+                    return self.send(204, b"", "application/json")
+                return self.send(200, f.read_bytes(), "application/json; charset=utf-8")
+            if u.path.startswith("/page/"):
+                return self.page(unquote(u.path[6:]))
+            if u.path.startswith("/part/"):
+                return self.part(*u.path.split("/")[2:4])
             if u.path.startswith("/img/"):
                 return self.image(unquote(u.path[5:]))
             return self.send(404, b"not found", "text/plain")
@@ -318,24 +461,72 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 pass
 
+    def do_POST(self):
+        """화면에서 읽은 요소 목록을 PC 에 남긴다. 다음에는 MHTML 을 다시 받지 않아도 된다."""
+        u = urlparse(self.path)
+        host = self.headers.get("Host") or ""
+        n = int(self.headers.get("Content-Length") or 0)
+        if host.split(":")[0] not in ("localhost", "127.0.0.1") or self.headers.get("Origin") != f"http://{host}":
+            self.close_connection = True
+            return self.send(403, b"forbidden", "text/plain")
+        if u.path != "/api/elements" or not 0 < n <= MAX_POST:
+            self.close_connection = True
+            return self.send(404, b"not found", "text/plain")
+        body = self.rfile.read(n)
+        try:
+            json.loads(body)
+            f = self.element_file({k: x[0] for k, x in parse_qs(u.query).items()})
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_suffix(f".{threading.get_ident()}.tmp")
+            tmp.write_bytes(body)
+            tmp.replace(f)
+        except (OSError, ValueError) as e:
+            print(f"[알림] 요소 목록 저장 실패: {e}")
+            return self.send(400, b"bad request", "text/plain")
+        self.send(204, b"", "application/json")
+
+    @staticmethod
+    def element_file(q):
+        k = "|".join([str(ROOT), q.get("rel", ""), q.get("v", ""), q.get("x", "")])
+        return DATA_DIR / "elements" / (hashlib.sha1(k.encode("utf-8")).hexdigest() + ".json")
+
+    def page(self, rel):
+        path = (ROOT / rel).resolve().with_suffix(".mhtml")
+        if ROOT.resolve() not in path.parents or not path.is_file():
+            return self.send(404, b"not found", "text/plain")
+        try:
+            key, page = get_page(path)
+        except OSError:
+            return self.send(503, b"download failed", "text/plain")
+        self.send_part("text/html", page["parts"][page["main"]][1])
+
+    def part(self, key, n):
+        with _pages_lock:
+            page = _pages.get(key)
+        if not page or not n.isdigit() or int(n) >= len(page["parts"]):
+            return self.send(404, b"not found", "text/plain")
+        ctype, body = page["parts"][int(n)]
+        self.send_part(ctype, load_font(body) if isinstance(body, str) else body)
+
+    def send_part(self, ctype, body):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text/") else ""))
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Security-Policy", PAGE_CSP)
+        self.send_header("Cache-Control", "private, max-age=600")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
     def image(self, rel):
         path = (ROOT / rel).resolve()
         ctype = IMAGE_EXTS.get(path.suffix.lower())
         if not ctype or ROOT.resolve() not in path.parents or not path.is_file():
             return self.send(404, b"not found", "text/plain")
-        online = attrs_of(path) & (ATTR_OFFLINE | ATTR_RECALL)
-        # 온라인 전용 파일은 읽는 순간 OneDrive 가 내려받는다. 일시적인 실패는 잠시 뒤 다시 읽는다
-        for n in range(DOWNLOAD_TRIES):
-            try:
-                body = path.read_bytes()
-                break
-            except OSError as e:
-                print(f"[알림] 내려받기 실패 {n + 1}/{DOWNLOAD_TRIES}: {path.name} ({e})")
-                if n + 1 == DOWNLOAD_TRIES:
-                    return self.send(503, b"download failed", "text/plain")
-                time.sleep(2)
-        if online:
-            remember_downloaded(str(path))
+        try:
+            body = read_file(path)
+        except OSError:
+            return self.send(503, b"download failed", "text/plain")
         self.send(200, body, ctype, "private, max-age=604800, immutable")
 
 
@@ -343,7 +534,12 @@ def running_viewer(port):
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/ping", timeout=1) as r:
             d = json.load(r)
-            return d.get("app") == APP_ID and d.get("root") == str(ROOT)
+            if d.get("app") != APP_ID or d.get("root") != str(ROOT):
+                return False
+            if d.get("v") != VERSION:      # 옛 버전 창이 남아 있으면 다음 번호로 새로 연다
+                print(f"[알림] {port} 번에 옛 버전이 켜져 있습니다. 그 실행 창은 닫아도 됩니다.")
+                return False
+            return True
     except Exception:
         return False
 

@@ -1,5 +1,5 @@
 # page_capture  
-<sub>2026-12-23  Jonghyun Park w/ Claude</sub>  
+<sub>2026-12-24  Jonghyun Park w/ Claude</sub>  
 
 Selenium 기반 웹 페이지 전체 캡처 자동화 도구입니다.  
 PC / MO(모바일) 뷰를 각각 캡처하여 지정 폴더에 JPG 및 MHTML로 저장합니다 (v3.9 부터 PNG → JPG, 파일당 1MB 이하).
@@ -148,6 +148,11 @@ Selenium 4.6+ 의 **Selenium Manager**가 설치된 Chrome 버전에 맞는 Chro
 
 ## 변경 이력
 
+버전별 상세 내용은 [릴리스](https://github.com/jjonghyunn/page-capture/releases) 에 있습니다.
+
+<details>
+<summary>전체 이력 펼치기</summary>
+
 | 버전 | 날짜 | 변경 |
 |---|---|---|
 | v2.0 | 2026-04-17 | 초기 버전 |
@@ -194,6 +199,8 @@ Selenium 4.6+ 의 **Selenium Manager**가 설치된 Chrome 버전에 맞는 Chro
 | v3.15 | 2026-12-18 | 긴 파일명에 기기·URL 해시를 추가하고 날짜와 확장자를 보존해 덮어쓰기와 이어하기 누락 방지 |
 
 > 상세 이력은 메인 스크립트 헤더 주석 참고. 파일은 단일 파일로 관리되며 버전업 시 rename + 헤더 갱신.
+
+</details>
 
 ## 릴리스 / 태그
 

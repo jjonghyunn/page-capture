@@ -1,0 +1,11 @@
+{
+ "*|sample tracking name|sample category|sample action": [
+  {
+   "v1": "{la}",
+   "p1": "{ac}:{la}"
+  },
+  [
+   "e1"
+  ]
+ ]
+}
