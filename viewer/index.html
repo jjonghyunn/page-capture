@@ -514,9 +514,9 @@ function jump(k) {
 }
 
 // ─── 요소 보기: 같이 저장된 MHTML 을 보이지 않는 틀에 그려 위치와 태깅을 읽는다. 화면에는 캡처 이미지만 보인다 ───
-const UI_V = "1.5";                     // viewer.py 의 VERSION 과 같게 올린다
+const UI_V = "1.6";                     // viewer.py 의 VERSION 과 같게 올린다
 const LOAD_WAIT = 8000;                 // 완료 신호가 안 올 때 기다리는 시간(ms)
-const EL = {}, EL_V = "2";              // 읽은 결과 (이미지별). 읽는 방법을 바꾸면 EL_V 를 올려 저장된 결과를 버린다
+const EL = {}, EL_V = "3";              // 읽은 결과 (이미지별). 읽는 방법을 바꾸면 EL_V 를 올려 저장된 결과를 버린다
 let SLOTS = null, elChain = Promise.resolve(), hov = null, sel = null;
 const cut = (s, n) => (s = (s || "").replace(/\s+/g, " ").trim()).length > n ? s.slice(0, n) + "…" : s;
 function elementsOf(f, dev, alive) {
@@ -581,8 +581,11 @@ function extract(doc, win, W) {
     if (SKIP.test(e.tagName)) return; const cs = win.getComputedStyle(e); if (cs.display === "none" || +cs.opacity < .05) return;
     if (compOf.has(e)) ci = compOf.get(e);
     const seen = cs.visibility === "visible", svg = e.tagName.toLowerCase() === "svg"; if (cs.position === "fixed") clip = all;
-    const r = box(e.getBoundingClientRect()), v = meet(r, clip), t = tagOf(e), hand = cs.cursor === "pointer", real = e.matches(clickSel) && e.tagName !== "BODY", click = real || (hand && !ptr && !inClick);
+    let r = box(e.getBoundingClientRect()); const t = tagOf(e), hand = cs.cursor === "pointer", real = e.matches(clickSel) && e.tagName !== "BODY", click = real || (hand && !ptr && !inClick);
     const pic = /^(IMG|VIDEO|CANVAS)$/.test(e.tagName) || svg || (/url\(/.test(cs.backgroundImage) && r[2] < W * 1.5);
+    // 이미지는 빼고 받으므로 크기가 안 정해진 그림은 아주 작게 나온다 → 그림이 들어갈 자리(감싼 상자)를 쓴다
+    if (e.tagName === "IMG" && r[2] < 20 && r[3] < 20 && at(e, "data-pcv")) for (let q = e.parentElement, i = 0; q && i < 5; q = q.parentElement, i++) { const z = box(q.getBoundingClientRect()); if (z[2] >= 60 && z[3] >= 60) { if (z[3] <= W * 3) r = z; break; } }
+    const v = meet(r, clip);
     if (seen && big(v)) {
       if (pic) { ink.push([...v, 2]); const q = [e, ...(e.parentElement?.tagName === "PICTURE" ? e.parentElement.children : [])].map(z => at(z, "data-pcv")).join(" ").trim(); if (q) bits.push({r:v, i:[...new Set(q.split(" "))]}); }
       const own = [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim());
@@ -612,8 +615,8 @@ function alignTo(img, d) {
   // 글자 줄 사이의 빈틈 때문에 어긋나 보이지 않게 위아래 한 줄까지는 글자로 본다
   const C = new Uint8Array(m*K); for (let j = 0; j < m; j++) for (let c = 0; c < K; c++) C[j*K+c] = B[j*K+c] | (j ? B[(j-1)*K+c] : 0) | (j < m-1 ? B[(j+1)*K+c] : 0);
   // 밀림은 드물게, 한 번에 덩어리로 생긴다 → 새로 밀리기 시작할 때 크게(OPEN), 이어질 때는 버리는 줄에 든 글자 양만큼(da, db) 매긴다. 상태 0 맞음, 1 캡처에 없음, 2 캡처에만 있음
-  const pad = Math.max(120, Math.round(n*.08)), lo = Math.min(0, m-n) - pad, wd = Math.max(0, m-n) + pad - lo + 1, INF = 1e9, OPEN = 6, da = new Float32Array(n), db = new Float32Array(m), tr = new Uint8Array((n+1)*wd);
-  for (let i = 0; i < n; i++) { let s = .1; for (let c = 0; c < K; c++) s += [0, .7, .12][A[i*K+c]]; da[i] = s; } for (let j = 0; j < m; j++) { let s = .1; for (let c = 0; c < K; c++) s += B[j*K+c] * .3; db[j] = s; }
+  const pad = Math.max(120, Math.round(n*.08)), lo = Math.min(0, m-n) - pad, wd = Math.max(0, m-n) + pad - lo + 1, INF = 1e9, OPEN = 10, SKIP_ROW = .8, da = new Float32Array(n), db = new Float32Array(m), tr = new Uint8Array((n+1)*wd);
+  for (let i = 0; i < n; i++) { let s = SKIP_ROW; for (let c = 0; c < K; c++) s += [0, .7, .12][A[i*K+c]]; da[i] = s; } for (let j = 0; j < m; j++) { let s = SKIP_ROW; for (let c = 0; c < K; c++) s += B[j*K+c] * .3; db[j] = s; }
   let P = [0,1,2].map(() => new Float32Array(wd+2).fill(INF)), Q = [0,1,2].map(() => new Float32Array(wd+2));
   for (let k = 0; k < wd; k++) { const j = k + lo; if (j === 0) P[0][k] = 0; else if (j > 0 && j <= m) { P[2][k] = (j > 1 ? P[2][k-1] : OPEN) + db[j-1]; tr[k] = j > 1 ? 32 : 0; } }
   for (let i = 1; i <= n; i++) { for (const q of Q) q.fill(INF); for (let k = 0; k < wd; k++) {
@@ -621,7 +624,7 @@ function alignTo(img, d) {
     { const a = P[0][k+1] + OPEN, b = P[1][k+1]; Q[1][k] = Math.min(a, b) + da[i-1]; if (b < a) t |= 4; }
     if (!j) { tr[i*wd+k] = t; continue; }
     if (k) { const a = Math.min(Q[0][k-1], Q[1][k-1]) + OPEN, b = Q[2][k-1]; Q[2][k] = Math.min(a, b) + db[j-1]; if (b < a) t |= 32; else if (Q[1][k-1] < Q[0][k-1]) t |= 16; }
-    let s = 0; for (let c = 0, a = (i-1)*K, b = (j-1)*K; c < K; c++) { const p = A[a+c]; s += p === 1 ? (C[b+c] ? 0 : 1) : p === 2 ? (C[b+c] ? 0 : .3) : B[b+c] ? .4 : 0; }
+    let s = 0; for (let c = 0, a = (i-1)*K, b = (j-1)*K; c < K; c++) { const p = A[a+c]; s += p === 1 ? (C[b+c] ? 0 : 1) : p === 2 ? (C[b+c] ? 0 : .03) : B[b+c] ? .4 : 0; }
     const x = P[0][k], y = P[1][k], z = P[2][k], w = Math.min(x, y, z); Q[0][k] = w + s; if (w < x) t |= w === y ? 1 : 2; tr[i*wd+k] = t; }
     [P, Q] = [Q, P]; }
   const to = new Int32Array(n).fill(-1); { let i = n, k = m - n - lo, st = P[0][k] <= P[1][k] && P[0][k] <= P[2][k] ? 0 : P[1][k] <= P[2][k] ? 1 : 2;
