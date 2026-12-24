@@ -1,6 +1,6 @@
 # viewer.py
+# 2026-12-24  Jonghyun Park w/ Claude  - 날짜별 변화와 달라진 곳 확인을 이미지가 아니라 html 내용(글자, 링크, 이미지 파일명)으로 비교
 # 2026-12-24  Jonghyun Park w/ Claude  - 화면과 서버 버전이 다르면 알리고, 옛 버전이 켜져 있어도 새로 연다
-# 2026-12-24  Jonghyun Park w/ Claude  - 요소 보기(컴포넌트, 콜값), 컴포넌트 사라짐/새로 생김 목록용 MHTML 읽기 추가
 #
 # 캡처 폴더의 run_web.bat 이 이 파일을 실행한다. 추가 설치 없이 Python 3.9 이상이면 된다.
 # 캡처 파일은 읽기만 한다 (지우기, 고치기, 옮기기 없음).
@@ -21,6 +21,7 @@ import webbrowser
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import OrderedDict
+from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
@@ -39,7 +40,7 @@ CN_DOMAIN_SUFFIX = (".com.cn", ".cn")   # 이 도메인은 sitecode 를 CN 으�
 # ════ 내부 사용 ════
 HERE = Path(__file__).resolve().parent
 APP_ID = "page-capture-viewer"
-VERSION = "1.2"             # index.html 의 UI_V 와 같게 올린다 (다르면 화면에 다시 실행하라고 나옴)
+VERSION = "1.3"             # index.html 의 UI_V 와 같게 올린다 (다르면 화면에 다시 실행하라고 나옴)
 IMAGE_EXTS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 NAME_RE = re.compile(r"^(.+?)_(PC|MO)_(.+)_(\d{6}|\d{4})\.(?:jpe?g|png)$", re.I)
 FOLDER_YM_RE = re.compile(r"^(\d{2})(\d{2})(?!\d)")
@@ -312,6 +313,86 @@ _pages = OrderedDict()
 _pages_lock = threading.Lock()
 
 
+IMG_NAME = re.compile(r"/([^/?\s,]+\.(?:jpe?g|png|webp|gif|avif|svg|mp4))", re.I)
+_content_lock = threading.Lock()
+SIG_V = "1"                 # 내용 추출 기준을 바꾸면 올린다 (저장된 결과를 버림)
+
+
+class Content(HTMLParser):
+    """페이지에 든 글자, 링크, 이미지 파일명. 화면에 떴는지와 상관없이 html 에 있으면 모은다 (캡처 때 로딩이 덜 돼도 같게 나온다)."""
+    SKIP = {"script", "style", "noscript", "template", "svg", "header", "footer"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.t, self.l, self.i, self.skip = set(), set(), set(), 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.skip += 1
+        if self.skip:
+            return
+        a = dict(attrs)
+        if tag == "a" and a.get("href"):
+            self.l.add(re.sub(r"[0-9a-f]{16,}", "", re.sub(r"^https?://[^/]+", "", a["href"]).split("?")[0]))
+        for k in ("an-la", "data-omni"):
+            if a.get(k):
+                self.l.add(k + ":" + a[k])
+        if tag in ("img", "source", "video"):
+            for k, v in attrs:
+                if "src" in k or k == "poster":
+                    self.i.update(IMG_NAME.findall(v or ""))
+
+    def handle_startendtag(self, tag, attrs):
+        if tag not in self.SKIP:
+            self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP and self.skip:
+            self.skip -= 1
+
+    def handle_data(self, d):
+        d = re.sub(r"\s+", " ", d).strip()
+        # 후기 수처럼 숫자만 있는 글자는 매일 바뀌어 뺀다. 통화 기호가 붙은 가격은 남는다
+        if not self.skip and len(d) > 1 and not re.fullmatch(r"[\d.,()/\s★:%+-]+", d):
+            self.t.add(d)
+
+
+def content_of(path):
+    with _content_lock:         # 막대와 색 표시가 같은 날짜를 동시에 물어도 한 번만 읽는다
+        return _content_of(path)
+
+
+def _content_of(path):
+    st = path.stat()
+    f = DATA_DIR / "content" / (hashlib.sha1(f"{path}|{st.st_size}|{int(st.st_mtime)}|{SIG_V}".encode("utf-8")).hexdigest() + ".json")
+    if f.is_file():
+        return json.loads(f.read_text(encoding="utf-8"))
+    main = next(x for x in email.message_from_bytes(read_file(path)).walk() if x.get_content_type() == "text/html")
+    c = Content()
+    c.feed(main.get_payload(decode=True).decode("utf-8", "replace"))
+    d = {k: sorted(getattr(c, k)) for k in "tli"}
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(f)
+    except OSError as e:
+        print(f"[알림] 읽은 내용을 저장하지 못함 (다음에 다시 읽음): {e}")
+    return d
+
+
+def change_of(a, b):
+    """두 페이지의 내용 차이. s = 달라진 항목 수 / 전체 항목 수"""
+    out, diff, every = {}, 0, 0
+    for k in "tli":
+        x, y = set(a[k]), set(b[k])
+        out[k] = [len(x - y), len(y - x)]
+        diff += len(x ^ y)
+        every += len(x | y)
+    out["s"] = round(diff / max(1, every), 4)
+    return out
+
+
 def parse_mhtml(raw, key):
     parts, loc, base = [], {}, {}
     for x in email.message_from_bytes(raw).walk():
@@ -359,6 +440,8 @@ def parse_mhtml(raw, key):
         s = parts[i][1].decode("utf-8", "replace")
         s = re.sub(r"""url\((["']?|&quot;)([^)"']+?)\1\)""", css, s)
         if parts[i][0] == "text/html":
+            # 주소를 바꾸기 전에 원래 이미지 파일명을 남겨 둔다 (화면에서 이미지가 바뀌었는지 볼 때 씀)
+            s = re.sub(r"<(?:img|source|video)\s[^>]*>", lambda t: re.sub(r"\s", f' data-pcv="{html.escape(" ".join(dict.fromkeys(IMG_NAME.findall(t[0]))))}" ', t[0], count=1), s)
             # 링크(a) 의 주소는 화면에 보여줄 값이라 바꾸지 않는다
             s = re.sub(r"<(?!a\s)[a-zA-Z][^>]*>", lambda t: re.sub(r'(\s(?:src|href|poster)=)"([^"]*)"', attr, re.sub(r'(\ssrcset=)"([^"]*)"', srcset, t[0])), s)
             s = re.sub(r'\sloading="?lazy"?', "", s)
@@ -437,6 +520,12 @@ class Handler(BaseHTTPRequestHandler):
                 if f not in list_folders():
                     return self.send_json({"error": "폴더를 찾지 못했습니다"}, 404)
                 return self.send(200, get_index(f, q.get("refresh") == "1"), "application/json; charset=utf-8")
+            if u.path in ("/api/content", "/api/change"):
+                fs = [self.mhtml_path(q.get(k, "")) for k in (("rel",) if u.path == "/api/content" else ("a", "b"))]
+                if None in fs:
+                    return self.send_json({"error": "MHTML 없음"}, 404)
+                c = [content_of(f) for f in fs]
+                return self.send_json(c[0] if len(c) == 1 else change_of(*c))
             if u.path == "/api/slots":
                 f = HERE / "tag_slots.json"
                 return self.send(200, f.read_bytes() if f.is_file() else b"{}", "application/json; charset=utf-8")
@@ -489,6 +578,15 @@ class Handler(BaseHTTPRequestHandler):
     def element_file(q):
         k = "|".join([str(ROOT), q.get("rel", ""), q.get("v", ""), q.get("x", "")])
         return DATA_DIR / "elements" / (hashlib.sha1(k.encode("utf-8")).hexdigest() + ".json")
+
+    @staticmethod
+    def mhtml_path(rel):
+        """캡처 이미지와 같은 이름의 MHTML. 캡처 폴더 밖이거나 없으면 None"""
+        try:
+            p = (ROOT / rel).resolve().with_suffix(".mhtml")
+            return p if p.is_relative_to(ROOT) and p.is_file() else None
+        except (OSError, ValueError):
+            return None
 
     def page(self, rel):
         path = (ROOT / rel).resolve().with_suffix(".mhtml")
