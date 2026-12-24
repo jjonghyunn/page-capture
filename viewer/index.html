@@ -348,7 +348,7 @@ function makePane() {
   img.addEventListener("load", () => { const x = panes.find(p => p.img === img); if (x) { x.msg.hidden = true; img.style.visibility = ""; size(x); place(x); zoomLabel(); } });
   img.addEventListener("error", () => { const x = panes.find(p => p.img === img); if (!x || !img._u) return; const u = img._u;
     if (img._n++ < IMG_RETRY) { say(x, `온라인에서 다시 받는 중… (${img._n}/${IMG_RETRY})`); setTimeout(() => { if (img._u === u) img.src = u + "&r=" + Date.now(); }, 1500); return; }
-    say(x, "내려받지 못했습니다. OneDrive 로그인과 인터넷 연결을 확인한 뒤 다시 받기를 누르세요."); x.again.hidden = false; });
+    say(x, "열지 못했습니다. 위쪽 새로고침을 먼저 누르고, 그래도 안 되면 OneDrive 로그인과 인터넷 연결을 확인하세요."); x.again.hidden = false; });
   return pane;
 }
 const say = (x, t) => { x.t.textContent = t; x.msg.hidden = false; x.again.hidden = true; };
@@ -512,7 +512,7 @@ function jump(k) {
 }
 
 // ─── 요소 보기: 같이 저장된 MHTML 을 보이지 않는 틀에 그려 위치와 태깅을 읽는다. 화면에는 캡처 이미지만 보인다 ───
-const UI_V = "1.3";                     // viewer.py 의 VERSION 과 같게 올린다
+const UI_V = "1.4";                     // viewer.py 의 VERSION 과 같게 올린다
 const LOAD_WAIT = 8000;                 // 완료 신호가 안 올 때 기다리는 시간(ms)
 const EL = {}, EL_V = "2";              // 읽은 결과 (이미지별). 읽는 방법을 바꾸면 EL_V 를 올려 저장된 결과를 버린다
 let SLOTS = null, elChain = Promise.resolve(), hov = null, sel = null;

@@ -1,6 +1,6 @@
 # viewer.py
+# 2026-12-24  Jonghyun Park w/ Claude  - 목록을 읽은 뒤 폴더 정리로 옮겨진 캡처도 같은 이름으로 찾아서 염
 # 2026-12-24  Jonghyun Park w/ Claude  - 날짜별 변화와 달라진 곳 확인을 이미지가 아니라 html 내용(글자, 링크, 이미지 파일명)으로 비교
-# 2026-12-24  Jonghyun Park w/ Claude  - 화면과 서버 버전이 다르면 알리고, 옛 버전이 켜져 있어도 새로 연다
 #
 # 캡처 폴더의 run_web.bat 이 이 파일을 실행한다. 추가 설치 없이 Python 3.9 이상이면 된다.
 # 캡처 파일은 읽기만 한다 (지우기, 고치기, 옮기기 없음).
@@ -40,7 +40,7 @@ CN_DOMAIN_SUFFIX = (".com.cn", ".cn")   # 이 도메인은 sitecode 를 CN 으�
 # ════ 내부 사용 ════
 HERE = Path(__file__).resolve().parent
 APP_ID = "page-capture-viewer"
-VERSION = "1.3"             # index.html 의 UI_V 와 같게 올린다 (다르면 화면에 다시 실행하라고 나옴)
+VERSION = "1.4"             # index.html 의 UI_V 와 같게 올린다 (다르면 화면에 다시 실행하라고 나옴)
 IMAGE_EXTS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 NAME_RE = re.compile(r"^(.+?)_(PC|MO)_(.+)_(\d{6}|\d{4})\.(?:jpe?g|png)$", re.I)
 FOLDER_YM_RE = re.compile(r"^(\d{2})(\d{2})(?!\d)")
@@ -286,6 +286,30 @@ def release_leftover():
         STATE_FILE.unlink()
     except (OSError, ValueError):
         pass
+
+
+def locate(rel, suffix=None):
+    """목록의 상대 경로를 실제 파일로 바꾼다. 캡처 폴더 밖이거나 없으면 None.
+    목록을 읽은 뒤 폴더 정리가 파일을 site 폴더로 옮겼을 수 있어, 제자리에 없으면 같은 캠페인 폴더에서 같은 이름을 찾는다."""
+    try:
+        root = ROOT.resolve()
+        p = (root / rel).resolve()
+        if root not in p.parents:
+            return None
+        if suffix:
+            p = p.with_suffix(suffix)
+        if p.is_file():
+            return p
+        parts = p.relative_to(root).parts
+        if len(parts) < 2:
+            return None
+        top = root / parts[0]
+        for d in [top] + [Path(e.path) for e in os.scandir(top) if e.is_dir()]:
+            if (d / p.name).is_file():
+                return d / p.name
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 def read_file(path):
@@ -582,15 +606,11 @@ class Handler(BaseHTTPRequestHandler):
     @staticmethod
     def mhtml_path(rel):
         """캡처 이미지와 같은 이름의 MHTML. 캡처 폴더 밖이거나 없으면 None"""
-        try:
-            p = (ROOT / rel).resolve().with_suffix(".mhtml")
-            return p if p.is_relative_to(ROOT) and p.is_file() else None
-        except (OSError, ValueError):
-            return None
+        return locate(rel, ".mhtml")
 
     def page(self, rel):
-        path = (ROOT / rel).resolve().with_suffix(".mhtml")
-        if ROOT.resolve() not in path.parents or not path.is_file():
+        path = self.mhtml_path(rel)
+        if not path:
             return self.send(404, b"not found", "text/plain")
         try:
             key, page = get_page(path)
@@ -617,9 +637,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def image(self, rel):
-        path = (ROOT / rel).resolve()
-        ctype = IMAGE_EXTS.get(path.suffix.lower())
-        if not ctype or ROOT.resolve() not in path.parents or not path.is_file():
+        path = locate(rel)
+        ctype = path and IMAGE_EXTS.get(path.suffix.lower())
+        if not ctype:
             return self.send(404, b"not found", "text/plain")
         try:
             body = read_file(path)
