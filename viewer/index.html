@@ -61,6 +61,7 @@ select:hover { color:inherit; }
 #main { grid-area:stage; min-width:0; min-height:0; display:flex; flex-direction:column; }
 #pages { display:flex; gap:6px; padding:8px 12px; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--line); }
 #pages b { font-size:15px; }
+.idt { border:0; background:none; color:inherit; font:inherit; font-size:12px; padding:2px 4px; border-radius:6px; cursor:pointer; text-align:left; max-width:520px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .idt:hover { color:var(--pri); } .idt small { opacity:.62; margin-right:5px; }
 #difft { display:flex; gap:6px; align-items:center; margin-left:auto; }
 #body { flex:1; min-height:0; display:flex; }
 #panes { flex:1; min-width:0; min-height:0; display:flex; gap:1px; background:var(--line); overflow-x:auto; }
@@ -352,11 +353,13 @@ function makePane() {
   return pane;
 }
 const say = (x, t) => { x.t.textContent = t; x.msg.hidden = false; x.again.hidden = true; };
+// GNB 이미지는 메뉴 화면들을 이어 붙인 것이라 MHTML 과 위치가 맞지 않는다. 날짜별 변화 막대에만 MHTML 을 쓴다
+const isGnb = x => x.p?.page === "gnb";
 const urlOf = f => "/img/" + f[0].split("/").map(encodeURIComponent).join("/") + "?v=" + f[2];
 function fill(x) {
   const {r, p, d, cap, img, pane, wrap} = x, dates = IDX[x.f]?.dates || [];
   wrap.querySelectorAll(".mark").forEach(m => m.remove()); cap.replaceChildren();
-  if (S.fb) cap.append(el("span","muted",x.f)); if (S.pgs && p) { const n = el("span","chip c-info",nice(p.page)); n.title = p.url || p.page; cap.append(n); }
+  if (S.fb) cap.append(el("span","muted",x.f)); if (S.pgs && p) { const n = el("span","chip c-info",nice(p.page)); n.title = p.url || p.page; cap.append(n); if (p.pn) cap.append(idOf(p)[1]); }
   cap.append(el("b","",full(r.at && r.state !== "none" && r.state !== "err" ? (r.state === "same" ? d : r.at) : d)), el("span","muted",x.dev === "pc" ? "PC" : "모바일"));
   const st = statusOf(p, x.dev, d), out = dates.length && (d < dates[0] || d > dates[dates.length-1]);
   if (r.state === "same") cap.append(el("span","chip c-info", r.at ? `${fmt(r.at)}과 같음` : "직전과 같음"));
@@ -481,7 +484,7 @@ async function runDiff(my) {
     for (const s of L) { const e = []; if (s.type !== "add" && s.a1 > s.a0) e.push(put(a, s.a0, s.a1, s.type)); if (s.type !== "del" && s.b1 > s.b0) e.push(put(b, s.b0, s.b1, s.type)); marks.push({a, b, s, e}); }
   }
   layoutMarks();
-  const ok = pairs.filter(([a, b]) => a.r.file[3] && b.r.file[3] && a.r.file[0] !== b.r.file[0]); diffChips(bad, marks.length && ok.length ? "html 로 확인 중…" : ""); if (!marks.length || !ok.length) return;
+  const ok = pairs.filter(([a, b]) => !isGnb(a) && a.r.file[3] && b.r.file[3] && a.r.file[0] !== b.r.file[0]); diffChips(bad, marks.length && ok.length ? "html 로 확인 중…" : ""); if (!marks.length || !ok.length) return;
   let fail = false; for (const [a, b] of ok) { try { await checkMarks(my, a, b); } catch { fail = true; } if (my !== seq) return; }
   diffChips(bad, fail || ok.length < pairs.length ? "html 로 확인 못 한 화면 있음" : "");
 }
@@ -514,7 +517,7 @@ function jump(k) {
 }
 
 // ─── 요소 보기: 같이 저장된 MHTML 을 보이지 않는 틀에 그려 위치와 태깅을 읽는다. 화면에는 캡처 이미지만 보인다 ───
-const UI_V = "1.6";                     // viewer.py 의 VERSION 과 같게 올린다
+const UI_V = "1.7";                     // viewer.py 의 VERSION 과 같게 올린다
 const LOAD_WAIT = 8000;                 // 완료 신호가 안 올 때 기다리는 시간(ms)
 const EL = {}, EL_V = "3";              // 읽은 결과 (이미지별). 읽는 방법을 바꾸면 EL_V 를 올려 저장된 결과를 버린다
 let SLOTS = null, elChain = Promise.resolve(), hov = null, sel = null;
@@ -658,6 +661,7 @@ async function loadElements(my) {
   for (const x of [...panes].sort((a, b) => !!b.main - !!a.main)) {
     if (my !== seq) return; x.el = null; if (!x.r.file || x.msg.textContent.includes("기간은")) continue;
     if (x.r.file[3] === undefined) { capNote(x, "실행 창을 다시 켜야 합니다", "c-err"); continue; }
+    if (isGnb(x)) { capNote(x, "GNB 는 요소 보기를 쓸 수 없음", "c-warn"); continue; }
     if (!x.r.file[3]) { capNote(x, "MHTML 없음: 요소를 볼 수 없음", "c-warn"); continue; }
     if (!EL[urlOf(x.r.file)]) capNote(x, x.r.file[3] === 2 ? "요소 읽는 중 (온라인에서 받는 중)…" : "요소 읽는 중…");
     elementsOf(x.r.file, x.dev, () => my === seq).then(d => { if (my !== seq || !d) return; x.el = d; capNote(x, d.score < SCORE_LOW ? "요소 위치가 어긋날 수 있음" : "", "c-warn"); },
@@ -747,6 +751,7 @@ async function runList(my, pairs) {
   for (const [a, b] of pairs) {
     const sec = el("section"); sec.append(el("h4", "", `${who(a, b)}${fmt(a.r.at)} → ${who(b, a)}${fmt(b.r.at)} ${a.dev === "pc" ? "PC" : "모바일"}`)); box.append(sec); const st = el("div", "muted"); sec.append(st);
     if (a.r.file[0] === b.r.file[0]) { st.textContent = "같은 캡처입니다."; continue; }
+    if (isGnb(a)) { st.textContent = "GNB 는 메뉴 화면을 이어 붙인 이미지라 목록을 만들 수 없습니다. 색 표시와 날짜 줄의 변화 막대를 참고하세요."; continue; }
     if (!a.r.file[3] || !b.r.file[3]) { st.textContent = a.r.file[3] === undefined ? "실행 창이 옛 버전이라 목록을 만들 수 없습니다. 실행 창을 닫고 run_web.bat 을 다시 실행하세요." : "MHTML 이 없는 날짜라 목록을 만들 수 없습니다. 색 표시만 참고하세요."; continue; }
     st.textContent = a.r.file[3] + b.r.file[3] > 2 ? "컴포넌트 비교 중… 온라인에서 받느라 처음에는 조금 걸립니다." : "컴포넌트 비교 중…";
     Promise.all([a, b].map(x => elementsOf(x.r.file, x.dev, () => my === seq))).then(([A, B]) => {
@@ -774,17 +779,23 @@ function side() {
   if (!L.length) box.append(el("div","muted","맞는 site가 없습니다"));
   box.querySelector(".on")?.scrollIntoView({block:"nearest"});
 }
+// 페이지의 주소와 pagename. 누르면 복사한다
+function idText(k, v, tip) { const b = el("button","idt"); b.append(el("small","",k), v); b.title = `${v}\n${tip}`; b.onclick = () => copyText(v); return b; }
+function idOf(p) {
+  if (!p?.url) return []; const L = [idText("URL", p.url, "누르면 복사")];
+  L.push(p.pn ? idText(p.pns === "sheet" ? "pagename (일정 시트)" : "pagename", p.pn, p.pns === "sheet" ? "일정 워크북에 적힌 값. 누르면 복사" : "페이지에서 읽은 값. 누르면 복사") : el("span","muted","pagename 없음")); return L;
+}
 const nice = s => s.replace(/_page(?=_|$)/, "").replace(/_/g, " / ");
 function pagebar() {
   const box = $("pages"), d = $("difft") || el("div"); d.id = "difft"; box.replaceChildren(el("b","",S.site), el("span","muted",country(S.site)));
   for (const f of S.fb ? [S.fa, S.fb] : [S.fa]) {
     const L = pagesOf(f, S.site), cur = pageOf(f, S.site); if (!L.length) continue;
     if (S.fb) box.append(el("span","muted",f));
-    if (L.length === 1) { box.append(el("span","",nice(cur.page))); continue; }
+    if (L.length === 1) { box.append(el("span","",nice(cur.page)), ...(S.pgs ? [] : idOf(cur))); continue; }
     const s = el("select"); s.title = f === S.fa ? "[ ] : 다른 페이지" : "다른 페이지"; s.style.maxWidth = "340px"; s.setAttribute("aria-label","페이지");
     for (const p of L) { const o = el("option","",`${nice(p.page)} (${Math.max(Object.keys(p.pc).length, Object.keys(p.mo).length)})`); o.value = p.page; o.selected = p === cur; s.append(o); }
     if (S.pgs) { const on = pagesOn(f), g = el("div","pg"); for (const p of L) { const b = el("button","btn" + (on.includes(p) ? " on" : ""), nice(p.page)); b.title = p.url || p.page; b.setAttribute("aria-pressed", on.includes(p)); b.onclick = () => togglePage(f, p); g.append(b); } box.append(g); continue; }
-    s.onchange = () => { PICK[f+"|"+S.site] = s.value; s.blur(); go(); }; box.append(s);
+    s.onchange = () => { PICK[f+"|"+S.site] = s.value; s.blur(); go(); }; box.append(s, ...idOf(cur));
   }
   if ([S.fa, S.fb].some(f => f && pagesOf(f, S.site).length > 1)) { const b = el("button","btn" + (S.pgs ? " on" : ""),"여러 URL"); b.id = "pgs"; b.title = "U: 이 site의 여러 페이지를 골라 나란히 보기"; b.onclick = togglePgs; box.append(b); }
   box.append(d);

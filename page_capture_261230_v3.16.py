@@ -1,6 +1,6 @@
-# page_capture_261218_v3.15.py
+# page_capture_261230_v3.16.py
+# 2026-12-30  Jonghyun Park w/ Claude  — v3.16 [pagename 기록] 캡처할 때 Adobe Analytics 의 pageName 도 읽어 OUTPUT_DIR 의 _page_names.json 에 URL 별로 남긴다 (페이지 변수 → 수집 콜 → digitalData 순). 뷰어 v1.7 이 URL 옆에 보여준다. PAGE_NAMES_NAME 을 빈 값으로 두면 끈다.
 # 2026-12-18  Jonghyun Park w/ Codex  — v3.15 [긴 파일명 충돌 수정] 긴 경로·쿼리는 URL 해시로 구분하고 날짜와 확장자를 보존한다.
-# 2026-12-17  Jonghyun Park w/ Claude  — v3.14 [빈 페이지 판정 오탐 수정] 본문 전체를 <nav class="cms-main"> 으로 감싼 페이지가 메뉴로 빠져 empty_page 로 찍히던 문제 수정 (EMPTY_PAGE_EXCLUDE_SELECTORS)
 # (이전 버전 이력은 git history / GitHub Releases 참조 — 헤더에는 최근 2개 항목만 남긴다)
 #
 # ── 캡처한 URL 확인법 (저장된 .mhtml) ──────────────────────────────
@@ -20,7 +20,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.common.exceptions import TimeoutException
 from datetime import datetime
-from urllib.parse import urlparse, parse_qsl, urlencode, unquote
+from urllib.parse import urlparse, urlsplit, parse_qs, parse_qsl, urlencode, unquote
 import time
 from PIL import Image
 import io
@@ -309,6 +309,10 @@ NEW_TEXT_PATTERNS = [r"\bPRODUCT_NEW\b", r"\b2026\b"]
 # 이미지 경로는 캠페인 자산에만 나오는 표기로 한정 (일반 제품 이미지 경로의 연도는 오탐)
 OLD_ASSET_PATTERNS = [r"/2025/campaign", r"campaign/2025"]
 NEW_ASSET_PATTERNS = [r"/2026/campaign", r"campaign/2026"]
+
+# ── pagename 기록 ──────────────────────────────────────────
+PAGE_NAMES_NAME = "_page_names.json"     # OUTPUT_DIR 에 두는 URL 별 pagename. 빈 값이면 수집하지 않는다
+PAGE_NAME_BEACONS = ("/b/ss/", "/ee/")   # Adobe 수집 콜 주소에 들어가는 글자
 
 # ── 직전 날짜와 같은 캡처 건너뛰기 ───────────────────────────
 # 캡처한 MHTML 에서 시그니처를 뽑아 같은 (URL, 기기)의 직전 저장분과 같으면 저장하지 않고 result=same 으로 기록한다.
@@ -1499,6 +1503,69 @@ def dedup_remember(url, device, cur, mhtml_path):
 
 
 # =========================
+# pagename 수집 (뷰어가 _page_names.json 을 읽어 URL 옆에 보여준다)
+# =========================
+_names_lock = threading.Lock()
+
+def _beacon_page_name(driver):
+    """Adobe 수집 콜에 실린 pageName. 앞서 읽은 뒤로 쌓인 네트워크 로그에서 찾는다."""
+    for entry in driver.get_log("performance"):
+        msg = json.loads(entry["message"])["message"]
+        if msg.get("method") != "Network.requestWillBeSent":
+            continue
+        p = msg["params"]
+        req = p["request"]
+        if not any(k in req["url"] for k in PAGE_NAME_BEACONS):
+            continue
+        body = req.get("postData") or ""
+        if not body and req.get("hasPostData"):       # 본문이 길면 로그에 빠져 있어 따로 받는다
+            try:
+                body = cdp_with_timeout(driver, "Network.getRequestPostData", {"requestId": p["requestId"]}, 5).get("postData", "")
+            except Exception:
+                pass
+        for q in (urlsplit(req["url"]).query, body):
+            name = parse_qs(q).get("pageName") if not q.startswith("{") else None
+            if name:
+                return name[0]
+        m = re.search(r'"pageName"\s*:\s*("(?:[^"\\]|\\.)+")', body)
+        if m:
+            return json.loads(m[1])
+    return ""
+
+def remember_page_name(driver, url):
+    """페이지 변수 → 수집 콜 → digitalData 순으로 pagename 을 읽어 남긴다. 실패해도 캡처는 계속한다."""
+    if not PAGE_NAMES_NAME:
+        return
+    try:
+        src, name = "page", driver.execute_script("return (window.s && s.pageName) || ''")
+        if not name:
+            src, name = "beacon", _beacon_page_name(driver)
+        if not name:
+            src, name = "page", driver.execute_script(
+                "const p = window.digitalData && digitalData.page && digitalData.page.pageInfo; return (p && p.pageName) || ''")
+        name = str(name or "").strip()
+        if not name:
+            print("  ℹ️ pagename 을 읽지 못함")
+            return
+        path = f"{OUTPUT_DIR}/{PAGE_NAMES_NAME}"
+        with _names_lock:
+            data = {}
+            if os.path.exists(path):
+                with open(path, encoding="utf-8") as f:
+                    data = json.load(f)
+            old = data.get(url) or {}
+            if old.get("name") == name and old.get("src") != "sheet":
+                return
+            data[url] = {"name": name, "src": src, "date": datetime.now().strftime("%Y-%m-%d")}
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=0, sort_keys=True)
+            os.replace(path + ".tmp", path)
+        print(f"  🏷️ pagename: {name}")
+    except Exception as e:
+        print(f"  ⚠️ pagename 기록 실패(무시): {type(e).__name__}: {str(e).splitlines()[0][:100] if str(e) else ''}")
+
+
+# =========================
 # 메인 캡처 함수
 # =========================
 def capture_page(url, device_type):
@@ -1652,6 +1719,9 @@ def capture_page(url, device_type):
         def _keep_image():
             shutil.move(tmp_img, filename)
             print(f"  ✅ 저장: {filename}  ({nbytes/1e6:.2f}MB, q{q}, x{sc:.2f})")
+
+        # 스크롤까지 끝나 수집 콜이 나간 뒤라 이때 읽는다
+        remember_page_name(driver, url)
 
         # ── 빈 페이지 판정 (캡처 후 = 레이지 로딩까지 스크롤이 끝난 상태에서 잰다) ──
         empty, empty_detail = is_empty_content(driver)

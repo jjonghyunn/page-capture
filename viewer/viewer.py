@@ -33,6 +33,7 @@ OPEN_BROWSER = True
 KEEP_DOWNLOADED = 60        # 뷰어가 내려받은 온라인 전용 파일을 PC 에 남겨 두는 최대 개수 (넘으면 오래된 것부터 온라인 전용으로)
 DOWNLOAD_TRIES = 3          # 온라인 전용 파일을 못 받았을 때 시도 횟수
 REPORT_NAME = "_daily_report.xlsx"   # 캠페인 폴더 안의 일일 리포트
+NAMES_NAME = "_page_names.json"      # 캠페인 폴더 안의 URL 별 pagename (캡처 스크립트가 남긴다)
 KEEP_PAGES = 4              # 메모리에 펼쳐 두는 MHTML 개수
 LOAD_FONTS = True           # 요소 위치를 맞추려고 원본 사이트의 글꼴 파일을 받을지 (받은 글꼴은 PC 에 남겨 다시 받지 않음)
 CN_DOMAIN_SUFFIX = (".com.cn", ".cn")   # 이 도메인은 sitecode 를 CN 으로 본다
@@ -40,7 +41,7 @@ CN_DOMAIN_SUFFIX = (".com.cn", ".cn")   # 이 도메인은 sitecode 를 CN 으�
 # ════ 내부 사용 ════
 HERE = Path(__file__).resolve().parent
 APP_ID = "page-capture-viewer"
-VERSION = "1.6"             # index.html 의 UI_V 와 같게 올린다 (다르면 화면에 다시 실행하라고 나옴)
+VERSION = "1.7"             # index.html 의 UI_V 와 같게 올린다 (다르면 화면에 다시 실행하라고 나옴)
 IMAGE_EXTS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 NAME_RE = re.compile(r"^(.+?)_(PC|MO)_(.+)_(\d{6}|\d{4})\.(?:jpe?g|png)$", re.I)
 FOLDER_YM_RE = re.compile(r"^(\d{2})(\d{2})(?!\d)")
@@ -162,6 +163,16 @@ def read_report(folder, ym):
         return {}
 
 
+def read_names(folder):
+    """{페이지 키: {'name':…, 'src': 'page' 또는 'sheet'}}. 파일이 없으면 빈 값"""
+    path = ROOT / folder / NAMES_NAME
+    try:
+        return {url_key(u): v for u, v in json.loads(path.read_text(encoding="utf-8")).items()} if path.is_file() else {}
+    except (OSError, ValueError, AttributeError) as e:
+        print(f"[알림] pagename 을 읽지 못함: {folder} ({type(e).__name__})")
+        return {}
+
+
 # ─── 목록 ───
 def list_folders():
     out = []
@@ -210,11 +221,13 @@ def build_index(folder):
         for dev in ("pc", "mo"):
             for x in p[dev].values():
                 x.append(mhtml.get(os.path.splitext(os.path.join(ROOT, x[0].replace("/", os.sep)))[0], 0))
-    rep = read_report(folder, ym)
+    rep, names = read_report(folder, ym), read_names(folder)
     for (site, page), p in pages.items():
         r = rep.get(norm_key(site, page))
         p["url"] = r["url"] if r else ""
         p["st"] = r["st"] if r else {}
+        n = names.get(norm_key(site, page)) or {}
+        p["pn"], p["pns"] = n.get("name", ""), n.get("src", "")
         dates.update(d for d in p["st"] if any(p["st"][d][:2]))
     items = sorted(pages.values(), key=lambda p: (p["site"], -(len(p["pc"]) + len(p["mo"])), p["page"]))
     return {"folder": folder, "dates": sorted(dates), "pages": items}
