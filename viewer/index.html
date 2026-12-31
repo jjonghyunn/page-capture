@@ -517,9 +517,9 @@ function jump(k) {
 }
 
 // ─── 요소 보기: 같이 저장된 MHTML 을 보이지 않는 틀에 그려 위치와 태깅을 읽는다. 화면에는 캡처 이미지만 보인다 ───
-const UI_V = "1.7";                     // viewer.py 의 VERSION 과 같게 올린다
+const UI_V = "1.8";                     // viewer.py 의 VERSION 과 같게 올린다
 const LOAD_WAIT = 8000;                 // 완료 신호가 안 올 때 기다리는 시간(ms)
-const EL = {}, EL_V = "3";              // 읽은 결과 (이미지별). 읽는 방법을 바꾸면 EL_V 를 올려 저장된 결과를 버린다
+const EL = {}, EL_V = "4";              // 읽은 결과 (이미지별). 읽는 방법을 바꾸면 EL_V 를 올려 저장된 결과를 버린다
 let SLOTS = null, elChain = Promise.resolve(), hov = null, sel = null;
 const cut = (s, n) => (s = (s || "").replace(/\s+/g, " ").trim()).length > n ? s.slice(0, n) + "…" : s;
 function elementsOf(f, dev, alive) {
@@ -563,7 +563,14 @@ function extract(doc, win, W) {
   const nameOf = e => { for (const x of [e, ...e.querySelectorAll("[class]")].slice(0, 60)) for (const c of cls(x)) { const m = c.match(code); if (m) return m[0].replace(/-$/, ""); } return cls(e).find(c => !/^(newpar|new|section|parsys|responsivegrid|aem-.*)$/i.test(c)) || e.id || e.tagName.toLowerCase(); };
   const clickSel = "a,button,input,select,label,summary,[role=button],[role=tab],[role=link]";
   const words = e => cut(e.innerText, 90) || cut(at(e, "aria-label") || at(e, "title") || e.querySelector("img[alt]:not([alt=''])")?.alt || "", 90);
-  const tagOf = e => at(e, "an-tr") || at(e, "an-la") ? {tr:at(e,"an-tr"), ca:at(e,"an-ca"), ac:at(e,"an-ac"), la:at(e,"an-la")} : at(e, "data-omni") ? {tr:at(e,"data-omni-type"), ca:"", ac:"", la:at(e,"data-omni"), om:1} : null;
+  // 태깅 방식은 site 마다 다르다: an-la(대부분), data-omni(한국, 중동, 브라질 할인몰), data-an-la(중남미, 걸프 할인몰), 행사 링크 속성(중국)
+  const evOf = e => { const m = (e.getAttribute("class") || "").match(/(?:^|\s)(ActivityEventLink|OtherEventLink|NavBtn)(?=\s|$)/); if (!m || !e.hasAttribute("buttonname")) return null;
+    const g = k => e.getAttribute(k) ?? "undefined", ks = ["pagecode", "pagename", "region", "itemcode", "itemname", "buttonname"];   // 속성이 없으면 페이지 스크립트도 undefined 를 붙여 보낸다
+    return {tr:m[1], ca:"", ac:"", la:ks.map(k => m[1] !== "ActivityEventLink" && k === "itemname" ? null : m[1] !== "ActivityEventLink" && k === "itemcode" ? "" : g(k)).filter(v => v !== null).join("_"), ks:ks.filter(k => e.hasAttribute(k)).map(k => [k, at(e, k)])}; };
+  const omniKind = e => at(e, "data-omni-type") || cls(e).find(c => /^data-omni-/.test(c)) || (cls(e).some(c => /^link-compare/.test(c)) ? "link-compare" : "");
+  const tagOf = e => at(e, "an-tr") || at(e, "an-la") ? {tr:at(e,"an-tr"), ca:at(e,"an-ca"), ac:at(e,"an-ac"), la:at(e,"an-la")}
+    : at(e, "data-an-tr") ? {tr:at(e,"data-an-tr"), ca:"", ac:"", la:at(e,"data-an-la"), ks:[["data-an-tr", at(e,"data-an-tr")], ["data-an-la", at(e,"data-an-la")], ["data-modelcode", at(e,"data-modelcode")]]}
+    : at(e, "data-omni") ? {tr:omniKind(e), ca:"", ac:"", la:at(e,"data-omni"), om:1} : evOf(e);
   const comps = [], compOf = new Map();
   const addComp = (e, area) => {
     const r = e.getBoundingClientRect(), texts = new Set(), clicks = new Set(), tw = doc.createTreeWalker(e, NodeFilter.SHOW_TEXT);
@@ -594,7 +601,7 @@ function extract(doc, win, W) {
       const own = [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim());
       if (click || t || (!inClick && (pic || own))) {
         const o = {k:click ? "c" : t ? "t" : "b", r:v, c:ci, g:e.tagName.toLowerCase(), s:words(e) || (pic ? cut((e.currentSrc || e.src || "").split("/").pop(), 60) : "")};
-        if (pic && !click) o.p = 1; if (t) o.t = t; if (click && !real) o.j = 1; const a = e.closest("a[href]"); if (click && a) o.u = at(a, "href"); els.push(o);
+        if (pic && !click) o.p = 1; if (t) o.t = t; if (click && !real) o.j = 1; const a = e.closest("a[href]"); if (click && (a || at(e, "jumpurl"))) o.u = a ? at(a, "href") : at(e, "jumpurl"); els.push(o);
       }
       if (own) for (const n of e.childNodes) if (n.nodeType === 3 && n.data.trim()) { range.selectNodeContents(n); for (const q of range.getClientRects()) { const z = meet(box(q), clip); if (z[2] > 2 && z[3] > 4) { ink.push([z[0], z[1] + z[3]*.22, z[2], z[3]*.56, 1]); if (ci < 0 || !comps[ci].area) bits.push({r:z, t:n.data.replace(/\s+/g, " ").trim()}); } } }
     }
@@ -648,10 +655,11 @@ const VN = v => ({v:"eVar", p:"prop", e:"event"})[v[0]] + v.slice(1);
 function callOf(site, t) {
   const norm = s => s.replace(/\s+/g, " ").replace("- microsite", "-microsite"), tail = "|" + norm([t.tr, t.ca, t.ac.replace(/\d+$/, "")].join("|")), s = site.toLowerCase();
   let hit = SLOTS[s + tail], note = "실제 콜로 확인한 위치"; if (!hit && SLOTS["*" + tail]) { hit = SLOTS["*" + tail]; note = "데이터로 확인한 위치"; }
-  if (!hit) { const k = Object.keys(SLOTS).find(k => k.slice(k.indexOf("|")) === tail); if (k) { hit = SLOTS[k]; note = `${k.split("|")[0].toUpperCase()} 에서 같은 태깅으로 확인한 위치`; } }
+  if (!hit && tail !== "|||") { const k = Object.keys(SLOTS).find(k => k.slice(k.indexOf("|")) === tail); if (k) { hit = SLOTS[k]; note = `${k.split("|")[0].toUpperCase()} 에서 같은 태깅으로 확인한 위치`; } }
   if (!hit && t.ca && t.ca !== "buy cta") { const n = {}; for (const k in SLOTS) if (k.split("|")[2] === t.ca) { const j = JSON.stringify(SLOTS[k]); n[j] = (n[j] || 0) + 1; } const b = Object.entries(n).sort((a, b) => b[1] - a[1])[0]; if (b) { hit = JSON.parse(b[0]); note = `추정 ("${t.ca}" 태깅이 보통 들어가는 위치)`; } }
   if (!hit) return {rows:[], note:"어느 변수로 들어가는지 아직 확인하지 못한 태깅"};
-  return {rows:Object.entries(hit[0]).map(([v, x]) => [VN(v), x.replace("{ac}", t.ac).replace("{la}", t.la)]), ev:hit[1].filter(e => e !== "e96").map(VN).join(", "), note};
+  const P = t.la.split("|"), put = {"{ac}":t.ac, "{la}":t.la, "{la:lower}":t.la.toLowerCase(), "{la:first}":P[0], "{la:last}":P[P.length - 1], "{la:second}":P[1] || "", "{la:rest}":P.slice(1).join("|"), "{la:rest2}":P.slice(2).join("|")}; if (hit[2]) note = `${note}. ${hit[2]}`;
+  return {rows:Object.entries(hit[0]).map(([v, x]) => [VN(v), x.replace(/\{(?:ac|la(?::\w+)?)\}/g, k => put[k] ?? k)]), ev:hit[1].filter(e => e !== "e96").map(VN).join(", "), note};
 }
 
 // ─── 호버 ───
@@ -690,7 +698,8 @@ function tipFill(x, o, c) {
   if (T) {
     const call = callOf(x.p.site, T);
     if (T.la) { for (const [k, v] of call.rows) row(k, v, 1); if (call.ev) row("이벤트", call.ev, 1); t.append(el("div", "note", call.note)); }
-    if (T.om) { row("data-omni", T.la, 1); if (T.tr) row("omni-type", T.tr, 1); }
+    if (T.ks) for (const [k, v] of T.ks) { if (v) row(k, v, 1); }
+    else if (T.om) { row("data-omni", T.la, 1); if (T.tr) row("omni-type", T.tr, 1); }
     else { row("an-la", T.la || "(비어 있음)", 1); if (T.ac) row("an-ac", T.ac, 1); if (T.ca) row("an-ca", T.ca, 1); if (T.tr) row("an-tr", T.tr, 1); }
     if (o.k !== "c") t.append(el("div", "note", "태깅 속성은 있지만 누르는 요소가 아닙니다."));
   } else if (o?.k === "c") t.append(el("div", "note", o.j ? "누를 수 있어 보이지만(손 모양 커서) 태깅 속성이 없어 콜값을 알 수 없습니다." : "클릭 요소지만 태깅 속성이 없어 콜값을 알 수 없습니다."));
@@ -706,7 +715,7 @@ function unpick() { sel = null; $("det").hidden = true; $("det").replaceChildren
 // 요소 하나의 값 모음. call = 콜로 나가는 변수, tag = 페이지에 붙은 태깅 속성
 function valuesOf(x, o) {
   const T = o?.t; if (!T) return {call:[], tag:[], note:""}; const c = T.la ? callOf(x.p.site, T) : {rows:[], note:"라벨 값이 비어 있습니다"};
-  return {call:[...c.rows, ...(c.ev ? [["events", c.ev]] : [])], note:c.note, tag:(T.om ? [["data-omni", T.la], ["data-omni-type", T.tr]] : [["an-tr", T.tr], ["an-ca", T.ca], ["an-ac", T.ac], ["an-la", T.la]]).filter(r => r[1])};
+  return {call:[...c.rows, ...(c.ev ? [["events", c.ev]] : [])], note:c.note, tag:(T.ks || (T.om ? [["data-omni", T.la], ["data-omni-type", T.tr]] : [["an-tr", T.tr], ["an-ca", T.ca], ["an-ac", T.ac], ["an-la", T.la]])).filter(r => r[1])};
 }
 function pick(x, o, ci) {
   unpick(); unhover(); sel = {x, o, ci}; const box = $("det"); box.hidden = false; const c = x.el.comps[ci], v = valuesOf(x, o), click = o?.k === "c", tsv = R => R.map(r => r.join("\t")).join("\n");

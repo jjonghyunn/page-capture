@@ -1,5 +1,5 @@
 # 페이지 캡처 뷰어  
-<sub>2026-12-30  Jonghyun Park w/ Claude</sub>  
+<sub>2026-12-31  Jonghyun Park w/ Claude</sub>  
 캡처 이미지를 브라우저에서 site, 날짜, 폴더별로 비교해 보는 도구입니다. 캡처 파일은 읽기만 합니다.
 
 ![뷰어 화면: 이미지 위에 마우스를 올리면 컴포넌트와 콜값이 나오고, 오른쪽에 달라진 컴포넌트와 고른 요소의 값이 정리된다](docs/viewer.png)
@@ -52,5 +52,8 @@
 
 - 키: `site|an-tr|an-ca|an-ac` (모든 site 는 `*`)
 - 값: `[{"v1": "{la}"}, ["e1"]]` (v = eVar, p = prop, e = event, `{la}` 와 `{ac}` 는 페이지의 속성 값)
+- `an-tr` 가 없는 태깅의 키: `site|종류||`. 종류는 `data-an-tr`, `data-omni-type`(없으면 `data-omni-` 로 시작하는 class), 행사 링크의 class(`ActivityEventLink`, `OtherEventLink`, `NavBtn`)
+- 라벨을 바꿔 보내는 태깅: `{la:lower}` 는 소문자. `|` 로 나눠 보내면 `{la:first}`, `{la:second}`, `{la:last}`, 나머지 전부는 `{la:rest}`(첫 값 다음), `{la:rest2}`(둘째 값 다음)
+- 세 번째 항목에 글을 적으면 콜값 아래 설명으로 붙습니다: `[{}, [], "눌러도 콜이 나가지 않습니다"]`
 
 버전별 변경 내용은 [릴리스](https://github.com/jjonghyunn/page-capture/releases) 에 있습니다.

@@ -1,6 +1,6 @@
 # viewer.py
+# 2026-12-31  Jonghyun Park w/ Claude  - 요소 보기: an-la 가 아닌 태깅(중국 행사 링크, data-an-la, data-omni 종류별)도 콜값 표시
 # 2026-12-24  Jonghyun Park w/ Claude  - 목록을 읽은 뒤 폴더 정리로 옮겨진 캡처도 같은 이름으로 찾아서 염
-# 2026-12-24  Jonghyun Park w/ Claude  - 날짜별 변화와 달라진 곳 확인을 이미지가 아니라 html 내용(글자, 링크, 이미지 파일명)으로 비교
 #
 # 캡처 폴더의 run_web.bat 이 이 파일을 실행한다. 추가 설치 없이 Python 3.9 이상이면 된다.
 # 캡처 파일은 읽기만 한다 (지우기, 고치기, 옮기기 없음).
@@ -41,7 +41,7 @@ CN_DOMAIN_SUFFIX = (".com.cn", ".cn")   # 이 도메인은 sitecode 를 CN 으�
 # ════ 내부 사용 ════
 HERE = Path(__file__).resolve().parent
 APP_ID = "page-capture-viewer"
-VERSION = "1.7"             # index.html 의 UI_V 와 같게 올린다 (다르면 화면에 다시 실행하라고 나옴)
+VERSION = "1.8"             # index.html 의 UI_V 와 같게 올린다 (다르면 화면에 다시 실행하라고 나옴)
 IMAGE_EXTS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png"}
 NAME_RE = re.compile(r"^(.+?)_(PC|MO)_(.+)_(\d{6}|\d{4})\.(?:jpe?g|png)$", re.I)
 FOLDER_YM_RE = re.compile(r"^(\d{2})(\d{2})(?!\d)")
